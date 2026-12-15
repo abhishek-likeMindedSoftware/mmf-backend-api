@@ -1,0 +1,28 @@
+namespace MyMassFuture.Core.Entities;
+
+/// <summary>The program's settings: a single row, changed in the console with a reason.</summary>
+public class ProgramSetting : BaseEntity
+{
+    public int MaxActiveClaims { get; set; } = 1;
+    public bool AllowChangeSelection { get; set; } = true;
+    public bool GuardianConsentRequiredUnder18 { get; set; } = true;
+
+    /// <summary>Comma-separated days, e.g. <c>30,14,3,0</c>.</summary>
+    public string ReminderDaysBeforeDeadline { get; set; } = "30,14,3,0";
+
+    public int FindRecordMaxAttempts { get; set; } = 2;
+    public int IdentityQuestionsPerSet { get; set; } = 3;
+    public int IdentityMaxFailedSets { get; set; } = 3;
+    public int InviteExpiryDays { get; set; } = 14;
+    public int DeliveryMaxAttempts { get; set; } = 5;
+    public int UploadMaxMegabytes { get; set; } = 10;
+
+    /// <summary>Comma-separated extensions, e.g. <c>pdf,jpg,jpeg,png</c>.</summary>
+    public string AllowedUploadTypes { get; set; } = "pdf,jpg,jpeg,png";
+
+    public string SupportPhone { get; set; } = string.Empty;
+    public string SupportEmail { get; set; } = string.Empty;
+
+    /// <summary>Comma-separated names of settings that are still working assumptions (FR 84.2).</summary>
+    public string AssumptionFields { get; set; } = string.Empty;
+}

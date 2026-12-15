@@ -1,0 +1,204 @@
+using Bogus;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using MyMassFuture.Application.Common;
+using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Core.Entities;
+using MyMassFuture.Infrastructure.Data;
+using MyMassFuture.Infrastructure.Services;
+using MyMassFuture.Shared.DTOs;
+
+namespace MyMassFuture.Infrastructure.Seeding;
+
+/// <summary>What a seed run did.</summary>
+public enum SeedOutcome
+{
+    /// <summary><c>Seed:Enabled</c> is false.</summary>
+    Disabled,
+
+    /// <summary>The environment is not Development or Demo, where synthetic data is never loaded.</summary>
+    NotAllowedInEnvironment,
+
+    /// <summary>The database is not at the latest migration. The seed never applies migrations.</summary>
+    PendingMigrations,
+
+    /// <summary>The database already holds data, so nothing was added.</summary>
+    AlreadySeeded,
+
+    /// <summary><c>Seed:DemoPassword</c> is missing or does not meet the password rule.</summary>
+    InvalidDemoPassword,
+
+    /// <summary>The seed CSV folder was not found.</summary>
+    DataNotFound,
+
+    /// <summary>The demo data was loaded.</summary>
+    Seeded,
+}
+
+/// <summary>
+/// Loads the demo data into an empty database when <c>Seed:Enabled</c> is true (06-seed-data.md, MASTER_PLAN.md section 13):
+/// reference data, content, accounts, the class of 2027 and the profile templates. All of it is saved in one transaction, so a failure leaves the
+/// database empty. Every row is audited as the system with the reason <see cref="AuditReason"/>.
+/// </summary>
+public sealed class DatabaseSeeder
+{
+    /// <summary>The Bogus random seed, fixed so every run produces the same people.</summary>
+    public const int RandomSeed = 2027;
+
+    public const string AuditReason = "Demo data seed";
+
+    private const string DefaultDataFolder = "Documents/seed";
+    private const string MarkerFile = "institutions.csv";
+
+    private readonly MyMassFutureDbContext _db;
+    private readonly IAuditContext _auditContext;
+    private readonly IPasswordHasher<AppUser> _passwordHasher;
+    private readonly IClock _clock;
+    private readonly IHostEnvironment _environment;
+    private readonly SeedSettings _settings;
+    private readonly ILogger<DatabaseSeeder> _logger;
+
+    public DatabaseSeeder(
+        MyMassFutureDbContext db,
+        IAuditContext auditContext,
+        IPasswordHasher<AppUser> passwordHasher,
+        IClock clock,
+        IHostEnvironment environment,
+        IOptions<SeedSettings> settings,
+        ILogger<DatabaseSeeder> logger)
+    {
+        _db = db;
+        _auditContext = auditContext;
+        _passwordHasher = passwordHasher;
+        _clock = clock;
+        _environment = environment;
+        _settings = settings.Value;
+        _logger = logger;
+    }
+
+    public async Task<SeedOutcome> SeedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_settings.Enabled)
+        {
+            _logger.LogInformation("Seed:Enabled is false, so the demo data seed did not run.");
+            return SeedOutcome.Disabled;
+        }
+
+        if (!AppEnvironment.IsDemoAllowed(_environment))
+        {
+            _logger.LogError("Seed:Enabled is true in the {Environment} environment. The demo data loads only in Development and Demo.",
+                _environment.EnvironmentName);
+            return SeedOutcome.NotAllowedInEnvironment;
+        }
+
+        if (_db.Database.IsSqlServer())
+        {
+            var pending = (await _db.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+            if (pending.Count > 0)
+            {
+                _logger.LogError("The database has {Count} pending migrations ({Migrations}). Apply them with Update-Database, then run the seed again.",
+                    pending.Count, string.Join(", ", pending));
+                return SeedOutcome.PendingMigrations;
+            }
+        }
+
+        if (await _db.Institutions.AnyAsync(cancellationToken))
+        {
+            _logger.LogInformation("The database already holds data, so the demo data seed added nothing.");
+            return SeedOutcome.AlreadySeeded;
+        }
+
+        var demoPassword = _settings.DemoPassword;
+        if (string.IsNullOrWhiteSpace(demoPassword) || !DemoPersonas.All.All(p => AccountRules.IsStrongPassword(demoPassword, p.Email)))
+        {
+            _logger.LogError("Seed:DemoPassword is missing or too weak (at least 10 characters with a letter and a digit). "
+                + "Set it in user secrets: dotnet user-secrets set \"Seed:DemoPassword\" \"<password>\" --project MyMassFuture.Api");
+            return SeedOutcome.InvalidDemoPassword;
+        }
+
+        var dataDirectory = ResolveDataDirectory();
+        if (dataDirectory is null)
+        {
+            _logger.LogError("The seed CSV folder was not found. Set Seed:DataDirectory, or run from inside the repository so {Folder} can be found.",
+                DefaultDataFolder);
+            return SeedOutcome.DataNotFound;
+        }
+
+        _logger.LogInformation("Loading the demo data from {DataDirectory}.", dataDirectory);
+        var strategy = _db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async ct =>
+        {
+            // A retry starts again from nothing, with the same random seed.
+            _db.ChangeTracker.Clear();
+            await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+            await LoadAsync(dataDirectory, demoPassword, ct);
+            await transaction.CommitAsync(ct);
+        }, cancellationToken);
+
+        _logger.LogInformation(
+            "Demo data loaded: {Institutions} institutions, {Programs} programs, {Students} students, {Accounts} accounts.",
+            await _db.Institutions.CountAsync(cancellationToken),
+            await _db.Programs.CountAsync(cancellationToken),
+            await _db.Students.CountAsync(cancellationToken),
+            await _db.AppUsers.CountAsync(cancellationToken));
+        return SeedOutcome.Seeded;
+    }
+
+    private async Task LoadAsync(string dataDirectory, string demoPassword, CancellationToken cancellationToken)
+    {
+        var now = _clock.UtcNow;
+        var random = new Random(RandomSeed);
+        var faker = new Faker("en") { Random = new Randomizer(RandomSeed) };
+
+        var reference = await ReferenceDataSeed.AddAsync(_db, dataDirectory, random, cancellationToken);
+        await SaveAsync(cancellationToken);
+
+        ContentSeed.Add(_db, now);
+        await SaveAsync(cancellationToken);
+
+        var accounts = new SeedAccounts(_db, _passwordHasher, demoPassword, now);
+        AccountSeed.Add(accounts, reference, faker);
+        new StudentSeed(_db, accounts, reference, faker, now).Add();
+        await SaveAsync(cancellationToken);
+
+        await ProfileTemplateSeed.AddAsync(_db, now, cancellationToken);
+        await SaveAsync(cancellationToken);
+    }
+
+    private Task<int> SaveAsync(CancellationToken cancellationToken)
+    {
+        // The audit context clears the reason after every save.
+        _auditContext.Reason = AuditReason;
+        return _db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// <c>Seed:DataDirectory</c> (absolute or relative to the content root), or else <c>Documents/seed</c> found in the
+    /// content root, the app folder or one of their parents.
+    /// </summary>
+    private string? ResolveDataDirectory()
+    {
+        if (!string.IsNullOrWhiteSpace(_settings.DataDirectory))
+        {
+            var configured = Path.GetFullPath(_settings.DataDirectory, _environment.ContentRootPath);
+            return File.Exists(Path.Combine(configured, MarkerFile)) ? configured : null;
+        }
+
+        foreach (var start in new[] { _environment.ContentRootPath, AppContext.BaseDirectory })
+        {
+            for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
+            {
+                var candidate = Path.Combine(folder.FullName, DefaultDataFolder);
+                if (File.Exists(Path.Combine(candidate, MarkerFile)))
+                {
+                    return Path.GetFullPath(candidate);
+                }
+            }
+        }
+
+        return null;
+    }
+}

@@ -1,0 +1,39 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Application.Services;
+using MyMassFuture.Application.Services.Auth;
+using MyMassFuture.Core.Entities;
+
+namespace MyMassFuture.Application;
+
+/// <summary>Registers the Application layer (the axcces-manager <c>AddApplication()</c> pattern).</summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        // AutoMapper profiles live in this assembly (Mappers folder).
+        services.AddAutoMapper(_ => { }, typeof(DependencyInjection).Assembly);
+
+        // Auth (B3). The settings classes are bound and validated by the host.
+        services.TryAddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+        services.TryAddSingleton<ITokenService, TokenService>();
+        services.AddScoped<AccountSessionFactory>();
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<IDemoAuthService, DemoAuthService>();
+        services.AddScoped<IEmailComposer, EmailComposer>();
+
+        // Profile templates (B7a).
+        services.AddScoped<IProfileTemplateService, Services.Profiles.ProfileTemplateService>();
+        services.AddScoped<IProfileLibraryService, Services.Profiles.ProfileLibraryService>();
+        services.AddScoped<IConsoleLookupService, ConsoleLookupService>();
+        services.AddScoped<IGridService, Services.Grid.GridService>();
+        services.AddScoped<IStudentGridService, Services.Students.StudentGridService>();
+        services.AddScoped<IUserGridService, Services.Users.UserGridService>();
+        services.AddScoped<IUserService, Services.Users.UserService>();
+
+        return services;
+    }
+}

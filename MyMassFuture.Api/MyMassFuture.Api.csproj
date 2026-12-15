@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Thin controllers, JWT auth and policies, middleware, Swagger.
+       Unlike Axcces.Hub.API: no XafApplication, no DevExpress.ExpressApp packages, no SignalR, no Hangfire. -->
+
+  <PropertyGroup>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <UserSecretsId>mymassfuture-api</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.10">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.10">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="9.0.10" />
+    <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MyMassFuture.Application\MyMassFuture.Application.csproj" />
+    <ProjectReference Include="..\MyMassFuture.Core\MyMassFuture.Core.csproj" />
+    <ProjectReference Include="..\MyMassFuture.Infrastructure\MyMassFuture.Infrastructure.csproj" />
+    <ProjectReference Include="..\MyMassFuture.Shared\MyMassFuture.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MyMassFuture.Api.Tests" />
+  </ItemGroup>
+
+</Project>

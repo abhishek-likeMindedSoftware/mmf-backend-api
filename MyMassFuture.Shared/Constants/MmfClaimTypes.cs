@@ -1,0 +1,35 @@
+namespace MyMassFuture.Shared.Constants;
+
+/// <summary>
+/// JWT claim names (MASTER_PLAN.md section 5.2). Short JWT names are kept as they are on the way in
+/// (<c>MapInboundClaims = false</c>), so these are also the names on <c>HttpContext.User</c>.
+/// </summary>
+public static class MmfClaimTypes
+{
+    public const string Subject = "sub";
+    public const string Name = "name";
+    public const string Email = "email";
+    public const string Role = "role";
+    public const string SessionId = "sid";
+    public const string App = "app";
+    public const string StudentId = "student_id";
+    public const string GuardianId = "guardian_id";
+    public const string InstitutionId = "institution_id";
+    public const string Scope = "scope";
+
+    /// <summary>The staff user behind a preview ("View as student") token.</summary>
+    public const string Actor = "act";
+}
+
+/// <summary>Values of the <c>app</c> claim.</summary>
+public static class AppNames
+{
+    public const string Portal = "portal";
+    public const string Console = "console";
+}
+
+/// <summary>Values of the <c>scope</c> claim.</summary>
+public static class TokenScopes
+{
+    public const string Preview = "preview";
+}

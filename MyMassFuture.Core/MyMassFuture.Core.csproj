@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Plain EF Core entities and result types. Unlike Axcces.Core: no DevExpress or XAF base classes. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\MyMassFuture.Shared\MyMassFuture.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

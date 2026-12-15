@@ -1,0 +1,89 @@
+using System.Security.Claims;
+using System.Text;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using MyMassFuture.Application.Common;
+using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Application.Models.Auth;
+using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs;
+
+namespace MyMassFuture.Application.Services.Auth;
+
+/// <summary>
+/// Access tokens and refresh token values (MASTER_PLAN.md section 5.2). Adapted from axcces-manager <c>TokenService</c>:
+/// the refresh token is an opaque random value stored as a hash, not a second JWT, and every time comes from <see cref="IClock"/>.
+/// </summary>
+public sealed class TokenService : ITokenService
+{
+    private static readonly JsonWebTokenHandler Handler = new();
+
+    private readonly JwtSettings _jwt;
+    private readonly IClock _clock;
+    private readonly SigningCredentials _signingCredentials;
+
+    public TokenService(IOptions<JwtSettings> jwtOptions, IClock clock)
+    {
+        _jwt = jwtOptions.Value;
+        _clock = clock;
+        _signingCredentials = new SigningCredentials(
+            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.Key)), SecurityAlgorithms.HmacSha256);
+    }
+
+    public IssuedAccessToken CreateAccessToken(TokenSubject subject, string app, Guid sessionId)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentException.ThrowIfNullOrWhiteSpace(app);
+
+        var claims = new List<Claim>
+        {
+            new(MmfClaimTypes.Subject, subject.UserId.ToString()),
+            new(MmfClaimTypes.Name, subject.UserName),
+            new(MmfClaimTypes.Email, subject.Email),
+            new(MmfClaimTypes.SessionId, sessionId.ToString()),
+            new(MmfClaimTypes.App, app),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+        };
+        claims.AddRange(subject.Roles.Select(role => new Claim(MmfClaimTypes.Role, role)));
+        AddIfSet(claims, MmfClaimTypes.StudentId, subject.StudentId);
+        AddIfSet(claims, MmfClaimTypes.GuardianId, subject.GuardianId);
+        AddIfSet(claims, MmfClaimTypes.InstitutionId, subject.InstitutionId);
+
+        var now = _clock.UtcNow;
+        var expiresAt = now.AddMinutes(_jwt.AccessTokenMinutes);
+        var token = Handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = _jwt.Issuer,
+            Audience = _jwt.Audience,
+            Subject = new ClaimsIdentity(claims),
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = expiresAt,
+            SigningCredentials = _signingCredentials,
+        });
+
+        return new IssuedAccessToken(token, expiresAt);
+    }
+
+    public IssuedRefreshToken CreateRefreshToken(string app)
+    {
+        var lifetime = app switch
+        {
+            AppNames.Portal => TimeSpan.FromDays(_jwt.PortalRefreshTokenDays),
+            AppNames.Console => TimeSpan.FromHours(_jwt.ConsoleRefreshTokenHours),
+            _ => throw new ArgumentOutOfRangeException(nameof(app), app, "Unknown app."),
+        };
+
+        var token = SecureToken.Create();
+        return new IssuedRefreshToken(token, SecureToken.Hash(token), _clock.UtcNow.Add(lifetime));
+    }
+
+    private static void AddIfSet(List<Claim> claims, string type, Guid? value)
+    {
+        if (value is { } id)
+        {
+            claims.Add(new Claim(type, id.ToString()));
+        }
+    }
+}

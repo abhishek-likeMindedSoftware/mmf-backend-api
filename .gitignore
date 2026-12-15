@@ -1,0 +1,37 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+publish/
+*.nupkg
+*.snupkg
+
+# IDE and user state
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userprefs
+*.rsuser
+
+# Tests
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+# Local data written at runtime (email pickup folder, uploads)
+**/App_Data/
+
+# Secrets never go in the repo: user secrets in development, a key vault in production
+secrets.json
+appsettings.*.local.json
+*.pfx
+.env
+.env.*
+nuget.config
+NuGet.Config

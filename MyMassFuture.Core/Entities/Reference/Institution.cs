@@ -1,0 +1,41 @@
+using MyMassFuture.Shared.Enums;
+
+namespace MyMassFuture.Core.Entities;
+
+/// <summary>A Massachusetts public college (02-data-model.md section 1).</summary>
+public class Institution : BaseEntity
+{
+    /// <summary>DHE institution code, e.g. <c>SSU</c>. Unique.</summary>
+    public string Code { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+    public string ShortName { get; set; } = string.Empty;
+
+    /// <summary>Used in portal routes: <c>salem-state</c>. Unique.</summary>
+    public string Slug { get; set; } = string.Empty;
+
+    public InstitutionSegment Segment { get; set; }
+    public Region Region { get; set; }
+    public string City { get; set; } = string.Empty;
+    public decimal Latitude { get; set; }
+    public decimal Longitude { get; set; }
+    public bool HousingAvailable { get; set; }
+
+    /// <summary>In Direct Admissions this year.</summary>
+    public bool IsParticipating { get; set; }
+
+    public bool IsActive { get; set; } = true;
+    public string? WebsiteUrl { get; set; }
+    public string? AdmissionsEmail { get; set; }
+    public string? AdmissionsPhone { get; set; }
+    public string? Overview { get; set; }
+
+    /// <summary>Bullets, one per line.</summary>
+    public string? Highlights { get; set; }
+
+    /// <summary>Sample figure.</summary>
+    public int? UndergraduateEnrollment { get; set; }
+
+    public ICollection<Program> Programs { get; set; } = [];
+    public ICollection<InstitutionChannel> Channels { get; set; } = [];
+}

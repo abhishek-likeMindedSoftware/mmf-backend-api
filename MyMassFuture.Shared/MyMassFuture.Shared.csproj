@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Wire contracts: DTOs, wire enums, role, policy and claim constants, settings classes.
+       No dependencies, so the API, the seed loader and the tests can all share it. -->
+
+</Project>

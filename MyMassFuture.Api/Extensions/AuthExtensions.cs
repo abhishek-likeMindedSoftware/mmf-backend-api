@@ -1,0 +1,125 @@
+using System.Net;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using MyMassFuture.Api.Auth;
+using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs;
+
+namespace MyMassFuture.Api.Extensions;
+
+/// <summary>JWT bearer authentication and role policies (MASTER_PLAN.md sections 5.2 and 5.3).</summary>
+public static class AuthExtensions
+{
+    public static IServiceCollection AddMmfAuthentication(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<JwtSettings>()
+            .Bind(configuration.GetSection(JwtSettings.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        AddValidatedSettings<AuthSettings>(services, configuration, AuthSettings.SectionName);
+        AddValidatedSettings<AppLinkSettings>(services, configuration, AppLinkSettings.SectionName);
+        AddValidatedSettings<EmailSettings>(services, configuration, EmailSettings.SectionName);
+        services.AddOptions<DemoSettings>().Bind(configuration.GetSection(DemoSettings.SectionName));
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+
+        // Configured from IOptions so the key is read when the app starts, not while services are registered.
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtSettings>>((options, jwtOptions) =>
+            {
+                var jwt = jwtOptions.Value;
+
+                // Keep "sub", "role" and the other short claim names as they are.
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidateAudience = true,
+                    ValidateLifetime = true,
+                    ValidateIssuerSigningKey = true,
+                    ValidIssuer = jwt.Issuer,
+                    ValidAudience = jwt.Audience,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                    NameClaimType = MmfClaimTypes.Name,
+                    RoleClaimType = MmfClaimTypes.Role,
+                    // axcces-manager learned that zero skew turns small clock drift into unrecoverable 401s.
+                    ClockSkew = TimeSpan.FromMinutes(2),
+                };
+
+                // 401 and 403 use the same ApiResponse envelope as everything else.
+                options.Events = new JwtBearerEvents
+                {
+                    OnChallenge = async context =>
+                    {
+                        context.HandleResponse();
+                        var hadToken = context.Request.Headers.Authorization.Count > 0;
+                        await ApiResponses.WriteAsync(context.Response, HttpStatusCode.Unauthorized,
+                            hadToken ? "Your session has ended. Please sign in again." : "Please sign in.");
+                    },
+                    OnForbidden = context => ApiResponses.WriteAsync(context.Response, HttpStatusCode.Forbidden,
+                        "You do not have access to this page.", ErrorCodes.Forbidden),
+                };
+            });
+
+        return services;
+    }
+
+    private static void AddValidatedSettings<TSettings>(IServiceCollection services, IConfiguration configuration, string sectionName)
+        where TSettings : class =>
+        services.AddOptions<TSettings>()
+            .Bind(configuration.GetSection(sectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+    public static IServiceCollection AddMmfAuthorization(this IServiceCollection services)
+    {
+        services.AddAuthorizationBuilder()
+            // Anything that forgets [Authorize]/[AllowAnonymous] still needs a signed-in user (the build test catches it too).
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+            .AddPolicy(PolicyConstants.SignedIn, p => p.RequireAuthenticatedUser())
+            .AddPolicy(PolicyConstants.PortalUser, p => p
+                .RequireRole(RoleConstants.PortalRoles)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Portal))
+            .AddPolicy(PolicyConstants.Student, p => p
+                .RequireRole(RoleConstants.Student)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Portal)
+                .RequireClaim(MmfClaimTypes.StudentId))
+            .AddPolicy(PolicyConstants.LinkedStudent, p => p
+                .RequireRole(RoleConstants.Student)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Portal)
+                .RequireClaim(MmfClaimTypes.StudentId)
+                .AddRequirements(new LinkedStudentRequirement()))
+            .AddPolicy(PolicyConstants.Guardian, p => p
+                .RequireRole(RoleConstants.Guardian)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Portal))
+            .AddPolicy(PolicyConstants.ConsoleUser, p => p
+                .RequireRole(RoleConstants.ConsoleRoles)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Console))
+            .AddPolicy(PolicyConstants.Staff, p => p
+                .RequireRole(RoleConstants.StaffRoles)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Console))
+            .AddPolicy(PolicyConstants.StaffOperator, p => p
+                .RequireRole(RoleConstants.StaffOperatorRoles)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Console))
+            .AddPolicy(PolicyConstants.ProgramAdministrator, p => p
+                .RequireRole(RoleConstants.AdministratorRoles)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Console))
+            .AddPolicy(PolicyConstants.InstitutionUser, p => p
+                .RequireRole(RoleConstants.InstitutionUser)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Console)
+                .RequireClaim(MmfClaimTypes.InstitutionId))
+            .AddPolicy(PolicyConstants.DeliveryReader, p => p
+                .RequireRole([.. RoleConstants.StaffRoles, RoleConstants.InstitutionUser])
+                .RequireClaim(MmfClaimTypes.App, AppNames.Console));
+
+        // Scoped: it reads the link status through the request's IAuthService.
+        services.AddScoped<IAuthorizationHandler, LinkedStudentHandler>();
+
+        return services;
+    }
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test helpers shared by the test projects: SQLite in-memory connections and seeded accounts. Not a test project. -->
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.10" />
+    <!-- Pins the transitive SQLite native bundle (2.1.10) past GHSA-2m69-gcr7-jv3q (vulnerable through 2.1.11). -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\MyMassFuture.Application\MyMassFuture.Application.csproj" />
+    <ProjectReference Include="..\..\MyMassFuture.Infrastructure\MyMassFuture.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

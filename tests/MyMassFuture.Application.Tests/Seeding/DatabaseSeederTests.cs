@@ -1,0 +1,239 @@
+using FluentAssertions;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using MyMassFuture.Application.Common;
+using MyMassFuture.Application.Tests.Data;
+using MyMassFuture.Infrastructure.Seeding;
+using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs;
+using MyMassFuture.Shared.Enums;
+
+namespace MyMassFuture.Application.Tests.Seeding;
+
+/// <summary>The demo data seed on SQLite: the flag, the guards, the volumes and the personas (06-seed-data.md).</summary>
+public sealed class DatabaseSeederTests : IDisposable
+{
+    private readonly SqliteTestDb _db = new();
+
+    public void Dispose() => _db.Dispose();
+
+    [Fact]
+    public async Task Loads_the_demo_data_once()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.AlreadySeeded);
+
+        await using var db = _db.NewContext();
+        (await db.Institutions.CountAsync()).Should().Be(28);
+        (await db.Terms.SingleAsync()).Code.Should().Be("FA2027");
+        (await db.HighSchools.CountAsync()).Should().Be(8);
+        (await db.InterestAreas.CountAsync()).Should().Be(8);
+        (await db.ProgramSettings.CountAsync()).Should().Be(1);
+        (await db.AppRoles.CountAsync()).Should().Be(7);
+        (await db.ContentBlocks.CountAsync()).Should().Be(7);
+        (await db.AcknowledgmentTemplates.CountAsync()).Should().Be(3);
+        (await db.ConsentTemplates.CountAsync()).Should().Be(2);
+        (await db.EmailTemplates.Where(e => e.Status == PublishStatus.Published).CountAsync()).Should().Be(8);
+        (await db.IdentityQuestions.CountAsync(q => q.IsSchoolHistory)).Should().Be(3);
+        (await db.IdentityQuestions.CountAsync()).Should().Be(6);
+        (await db.TaskTemplates.CountAsync()).Should().Be(10);
+        (await db.LookupValues.Select(l => l.Category).Distinct().CountAsync()).Should().Be(10);
+
+        // Profile templates (B7a, plus the B7b question types): the same configuration as the console mock.
+        (await db.ProfileQuestions.CountAsync()).Should().Be(30);
+        (await db.ProfileSections.CountAsync()).Should().Be(9);
+        (await db.ProfileTemplates.CountAsync(t => t.Status == PublishStatus.Published)).Should().Be(3);
+        (await db.ProfileTemplates.CountAsync(t => t.Status == PublishStatus.Draft)).Should().Be(1);
+        (await db.ProfileAnswers.CountAsync()).Should().Be(9);
+
+        var programsPerCollege = await db.Programs.GroupBy(p => p.InstitutionId).Select(g => g.Count()).ToListAsync();
+        programsPerCollege.Should().HaveCount(28).And.OnlyContain(n => n >= 6 && n <= 12);
+        var salemState = await db.Programs.Where(p => p.Institution.Code == "SSU").ToListAsync();
+        salemState.Select(p => p.Code).Should().BeEquivalentTo(["BIO-BS", "BUS-BS", "PSY-BA", "CS-BS", "EDU-BS", "ART-BFA", "NUR-BSN"]);
+        salemState.Single(p => p.Code == "NUR-BSN").DirectAdmissionEligible.Should().BeFalse();
+
+        // The term dates are Eastern Time in the CSV and UTC in the database: May 1, 2027, 11:59 PM EDT is 03:59 UTC on May 2.
+        (await db.Terms.SingleAsync()).ClaimDeadlineAt.Should().Be(new DateTime(2027, 5, 2, 3, 59, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public async Task Creates_the_class_of_2027_with_the_target_volumes()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+
+        await using var db = _db.NewContext();
+        (await db.Students.CountAsync()).Should().Be(StudentSeed.TotalStudents);
+        (await db.Students.CountAsync(s => s.LinkStatus == LinkStatus.LinkedByVerification || s.LinkStatus == LinkStatus.LinkedByDhe))
+            .Should().Be(StudentSeed.LinkedStudents);
+        (await db.Students.CountAsync(s => s.UserId != null)).Should().Be(StudentSeed.LinkedStudents);
+        (await db.Students.CountAsync(s => s.LinkStatus == LinkStatus.Locked)).Should().Be(StudentSeed.LockedStudents);
+        (await db.Students.CountAsync(s => s.LinkStatus == LinkStatus.NotLinked)).Should().Be(StudentSeed.NotLinkedStudents);
+        (await db.StudentPreferences.CountAsync()).Should().Be(StudentSeed.LinkedStudents);
+        (await db.Students.CountAsync(s => s.GraduationYear != 2027)).Should().Be(0);
+
+        // Accounts whose searches found nothing and that are still not linked (DHE linked the others by hand).
+        var unmatched = await db.AppUsers
+            .Where(u => db.LinkAttempts.Any(a => a.UserId == u.Id && a.Result == LinkResult.NoMatch))
+            .Where(u => !db.Students.Any(s => s.UserId == u.Id))
+            .CountAsync();
+        unmatched.Should().Be(StudentSeed.UnmatchedAccounts);
+
+        // Students: 310 linked, 6 locked, 14 unmatched and Jordan. Staff: 5 personas, 6 generated, 28 college accounts. Plus Ana.
+        (await db.AppUserRoles.CountAsync(r => r.Role.Name == RoleConstants.Student)).Should().Be(310 + 6 + 14 + 1);
+        (await db.AppUserRoles.CountAsync(r => r.Role.Name == RoleConstants.InstitutionUser)).Should().Be(28 + 1);
+        (await db.AppUserRoles.CountAsync(r => r.Role.Name == RoleConstants.Guardian)).Should().Be(1);
+        (await db.AppUsers.CountAsync(u => u.EmailVerifiedAt == null)).Should().Be(0);
+
+        // Identity answers are never stored: a verify attempt holds question codes only.
+        var codes = await db.LinkAttempts.Where(a => a.Step == LinkStep.VerifyIdentity).Select(a => a.QuestionCodesAsked!).ToListAsync();
+        codes.Should().OnlyContain(c => c.Split(',', StringSplitOptions.None).Length == 3);
+
+        // Every row is audited as the system, with the seed reason.
+        (await db.AuditLogs.CountAsync()).Should().BeGreaterThan(StudentSeed.TotalStudents);
+        (await db.AuditLogs.CountAsync(a => a.Reason != DatabaseSeeder.AuditReason)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Seeds_the_personas_with_the_demo_password()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+
+        await using var db = _db.NewContext();
+        foreach (var persona in DemoPersonas.All)
+        {
+            var user = await db.AppUsers.Include(u => u.UserRoles).ThenInclude(r => r.Role).SingleAsync(u => u.Email == persona.Email);
+            user.UserRoles.Select(r => r.Role.Name).Should().Equal(persona.Role);
+            SeedTestHost.Hasher.VerifyHashedPassword(user, user.PasswordHash, SeedTestHost.DemoPassword)
+                .Should().NotBe(PasswordVerificationResult.Failed, persona.Key);
+        }
+
+        var generated = await db.AppUsers.FirstAsync(u => u.Email == "admissions.salem-state@example.org");
+        SeedTestHost.Hasher.VerifyHashedPassword(generated, generated.PasswordHash, SeedTestHost.DemoPassword)
+            .Should().Be(PasswordVerificationResult.Failed);
+
+        var dana = await db.AppUsers.Include(u => u.Institution).SingleAsync(u => u.Email == "dana.kim@example.org");
+        dana.Institution!.Code.Should().Be("SSU");
+
+        var maya = await db.Students.Include(s => s.HighSchool).Include(s => s.Preference!).ThenInclude(p => p.InterestAreas)
+            .SingleAsync(s => s.Sasid == StudentSeed.MayaSasid);
+        maya.LinkStatus.Should().Be(LinkStatus.LinkedByVerification);
+        maya.DateOfBirth.Should().Be(new DateOnly(2009, 6, 2));
+        maya.HighSchool.Name.Should().Be("Lawrence High School");
+        maya.Email.Should().Be("maya.santos@example.org");
+        maya.Preference!.Priority1Code.Should().Be("Cost");
+        maya.Preference.Priority2Code.Should().Be("Housing");
+        maya.Preference.HousingInterest.Should().Be(HousingInterest.OnCampus);
+        maya.Preference.OnboardingCompletedAt.Should().NotBeNull();
+        maya.Preference.InterestAreas.Select(a => a.Code).Should().Equal("STEM");
+
+        var access = await db.GuardianAccesses.Include(a => a.Guardian!).ThenInclude(g => g.User).SingleAsync();
+        access.StudentId.Should().Be(maya.Id);
+        access.Status.Should().Be(GuardianAccessStatus.Active);
+        access.RelationshipCode.Should().Be("Mother");
+        (access.CanSeeOffers && access.CanSeeClaimStatus && access.CanGetReminders).Should().BeTrue();
+        access.Guardian!.User!.Email.Should().Be("ana.santos@example.org");
+
+        var jordan = await db.Students.Include(s => s.HighSchool).SingleAsync(s => s.Sasid == StudentSeed.JordanSasid);
+        jordan.LinkStatus.Should().Be(LinkStatus.NotLinked);
+        jordan.UserId.Should().BeNull();
+        jordan.HighSchool.Name.Should().Be("Brockton High School");
+        jordan.AddressLine1.Should().Be("45 Sample Ave");
+        jordan.City.Should().Be("Brockton");
+        jordan.PostalCode.Should().Be("02301");
+
+        var lin = await db.Students.SingleAsync(s => s.Sasid == StudentSeed.LinSasid);
+        lin.LinkStatus.Should().Be(LinkStatus.Locked);
+        var linAttempts = await db.LinkAttempts.Where(a => a.User.Email == "lin.chen@example.org").ToListAsync();
+        linAttempts.Count(a => a.Step == LinkStep.FindRecord && a.Result == LinkResult.Matched).Should().Be(1);
+        linAttempts.Where(a => a.Step == LinkStep.VerifyIdentity).Select(a => (a.Result, a.FailedSetCount))
+            .Should().BeEquivalentTo([(LinkResult.Failed, 1), (LinkResult.Failed, 2), (LinkResult.Locked, 3)]);
+        linAttempts.Should().OnlyContain(a => a.CandidateStudentId == lin.Id);
+    }
+
+    [Fact]
+    public async Task Produces_the_same_people_on_every_run()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+        using var other = new SqliteTestDb();
+        await using (var otherContext = other.NewContext())
+        {
+            (await SeedTestHost.Seeder(otherContext, other.AuditContext, other.Clock, SeedTestHost.Settings()).SeedAsync())
+                .Should().Be(SeedOutcome.Seeded);
+        }
+
+        await using var first = _db.NewContext();
+        await using var second = other.NewContext();
+        var firstPeople = await first.Students.OrderBy(s => s.Sasid).Select(s => new { s.Sasid, s.FirstName, s.LastName, s.DateOfBirth, s.LinkStatus }).ToListAsync();
+        var secondPeople = await second.Students.OrderBy(s => s.Sasid).Select(s => new { s.Sasid, s.FirstName, s.LastName, s.DateOfBirth, s.LinkStatus }).ToListAsync();
+        secondPeople.Should().Equal(firstPeople);
+    }
+
+    [Fact]
+    public async Task Does_nothing_when_the_flag_is_off()
+    {
+        (await SeedAsync(SeedTestHost.Settings(enabled: false))).Should().Be(SeedOutcome.Disabled);
+        await AssertEmptyAsync();
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public async Task Never_loads_demo_data_outside_Development_and_Demo(string environment)
+    {
+        await using (var db = _db.NewContext())
+        {
+            (await SeedTestHost.Seeder(db, _db.AuditContext, _db.Clock, SeedTestHost.Settings(), environment).SeedAsync())
+                .Should().Be(SeedOutcome.NotAllowedInEnvironment);
+        }
+
+        await AssertEmptyAsync();
+    }
+
+    [Fact]
+    public async Task Runs_in_the_Demo_environment()
+    {
+        await using var db = _db.NewContext();
+        (await SeedTestHost.Seeder(db, _db.AuditContext, _db.Clock, SeedTestHost.Settings(), "Demo").SeedAsync())
+            .Should().Be(SeedOutcome.Seeded);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Short-1")]
+    [InlineData("no-digits-in-this-one")]
+    public async Task Refuses_a_missing_or_weak_demo_password(string? password)
+    {
+        (await SeedAsync(SeedTestHost.Settings(demoPassword: password))).Should().Be(SeedOutcome.InvalidDemoPassword);
+        await AssertEmptyAsync();
+    }
+
+    [Fact]
+    public async Task Refuses_a_data_folder_without_the_seed_files()
+    {
+        var empty = Directory.CreateTempSubdirectory("mmf-seed-").FullName;
+        try
+        {
+            (await SeedAsync(SeedTestHost.Settings(dataDirectory: empty))).Should().Be(SeedOutcome.DataNotFound);
+            await AssertEmptyAsync();
+        }
+        finally
+        {
+            Directory.Delete(empty);
+        }
+    }
+
+    private async Task<SeedOutcome> SeedAsync(SeedSettings settings)
+    {
+        await using var db = _db.NewContext();
+        return await SeedTestHost.Seeder(db, _db.AuditContext, _db.Clock, settings).SeedAsync();
+    }
+
+    private async Task AssertEmptyAsync()
+    {
+        await using var db = _db.NewContext();
+        (await db.Institutions.AnyAsync()).Should().BeFalse();
+        (await db.AppUsers.AnyAsync()).Should().BeFalse();
+        (await db.Students.AnyAsync()).Should().BeFalse();
+    }
+}
