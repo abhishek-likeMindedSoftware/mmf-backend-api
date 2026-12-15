@@ -83,7 +83,7 @@ internal sealed class ProfileTestHost : IDisposable
     {
         Db.CurrentUser = user;
         await using var context = Db.NewContext();
-        return await act(new ConsoleLookupService(new ReferenceRepository(context), user));
+        return await act(new ConsoleLookupService(new ReferenceRepository(context), new AccountRepository(context), user));
     }
 
     public async Task<T> Query<T>(Func<TestDbContext, Task<T>> query)

@@ -9,16 +9,18 @@ using MyMassFuture.Shared.DTOs.Students;
 
 namespace MyMassFuture.Api.Controllers;
 
-/// <summary>The console Students grid (DHE_CONSOLE_PLAN.md sections 8.1 and 8.4). DHE staff only.</summary>
+/// <summary>The console Students grid and Student 360 (DHE_CONSOLE_PLAN.md sections 8.1, 8.3 and 8.4). DHE staff only.</summary>
 [Route("api/console/students")]
 [Authorize(Policy = PolicyConstants.Staff)]
 public sealed class StudentsController : ApiControllerBase
 {
     private readonly IStudentGridService _students;
+    private readonly IStudentRecordService _records;
 
-    public StudentsController(IStudentGridService students)
+    public StudentsController(IStudentGridService students, IStudentRecordService records)
     {
         _students = students;
+        _records = records;
     }
 
     [HttpGet]
@@ -39,4 +41,29 @@ public sealed class StudentsController : ApiControllerBase
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult> Export([FromQuery] GridExportQuery query, CancellationToken cancellationToken) =>
         FromFile(await _students.ExportAsync(query, cancellationToken));
+
+    [HttpGet("{id:guid}")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<Student360Dto>>> Get(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _records.GetAsync(id, cancellationToken));
+
+    [HttpGet("{id:guid}/linking")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<StudentLinkingTabDto>>> Linking(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _records.GetLinkingAsync(id, cancellationToken));
+
+    [HttpPost("{id:guid}/unlock")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    public async Task<ActionResult<ApiResponse<Student360Dto>>> Unlock(Guid id, [FromBody] ReasonRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _records.UnlockAsync(id, request, cancellationToken));
+
+    [HttpPost("{id:guid}/link")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    public async Task<ActionResult<ApiResponse<Student360Dto>>> Link(Guid id, [FromBody] LinkStudentRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _records.LinkAsync(id, request, cancellationToken));
+
+    [HttpPost("{id:guid}/unlink")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<Student360Dto>>> Unlink(Guid id, [FromBody] ReasonRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _records.UnlinkAsync(id, request, cancellationToken));
 }

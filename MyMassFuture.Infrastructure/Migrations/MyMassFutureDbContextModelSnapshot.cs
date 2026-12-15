@@ -22,6 +22,9 @@ namespace MyMassFuture.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence<int>("WorkItemNumbers")
+                .StartsAt(1001L);
+
             modelBuilder.Entity("MessageAttachments", b =>
                 {
                     b.Property<Guid>("AttachmentsId")
@@ -315,6 +318,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<int>("FailedLoginCount")
                         .HasColumnType("int");
 
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<Guid?>("InstitutionId")
                         .HasColumnType("uniqueidentifier");
 
@@ -327,6 +335,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<DateTime?>("LockoutEndAt")
                         .HasColumnType("datetime2");
 
@@ -338,6 +351,10 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("PhoneNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -346,8 +363,8 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.Property<string>("UserName")
                         .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("nvarchar(150)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.HasKey("Id");
 
@@ -2745,6 +2762,15 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<int>("OffersCreated")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OffersSuperseded")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OffersUpdated")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("datetime2");

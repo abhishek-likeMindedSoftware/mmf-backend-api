@@ -8,6 +8,7 @@ using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Data;
 using MyMassFuture.Infrastructure.Seeding;
 using MyMassFuture.Shared.DTOs;
+using MyMassFuture.TestSupport;
 
 namespace MyMassFuture.Application.Tests.Seeding;
 
@@ -28,7 +29,8 @@ internal static class SeedTestHost
         IClock clock,
         SeedSettings settings,
         string environmentName = "Development") =>
-        new(db, auditContext, Hasher, clock, new TestHostEnvironment(environmentName), Options.Create(settings), NullLogger<DatabaseSeeder>.Instance);
+        new(db, auditContext, Hasher, clock, new InMemoryFileStorage(), new TestHostEnvironment(environmentName), Options.Create(settings),
+            NullLogger<DatabaseSeeder>.Instance);
 
     private sealed class TestHostEnvironment : IHostEnvironment
     {

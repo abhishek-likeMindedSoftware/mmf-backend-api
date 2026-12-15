@@ -10,6 +10,8 @@ public static class ErrorCodes
     public const string NotFound = "NOT_FOUND";
     public const string Forbidden = "FORBIDDEN";
     public const string ReasonRequired = "REASON_REQUIRED";
+    /// <summary>A resolution note that is missing or outside its length limits.</summary>
+    public const string NoteRequired = "NOTE_REQUIRED";
     public const string PreviewReadOnly = "PREVIEW_READ_ONLY";
 
     /// <summary>A grid export would hold more rows than the export limit (DHE_CONSOLE_PLAN.md section 8.1).</summary>

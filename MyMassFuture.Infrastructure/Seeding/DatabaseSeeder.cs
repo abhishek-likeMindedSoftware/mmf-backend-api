@@ -25,7 +25,7 @@ public enum SeedOutcome
     /// <summary>The database is not at the latest migration. The seed never applies migrations.</summary>
     PendingMigrations,
 
-    /// <summary>The database already holds data, so nothing was added.</summary>
+    /// <summary>The database already holds every stage of the demo data, so nothing was added.</summary>
     AlreadySeeded,
 
     /// <summary><c>Seed:DemoPassword</c> is missing or does not meet the password rule.</summary>
@@ -39,9 +39,11 @@ public enum SeedOutcome
 }
 
 /// <summary>
-/// Loads the demo data into an empty database when <c>Seed:Enabled</c> is true (06-seed-data.md, MASTER_PLAN.md section 13):
-/// reference data, content, accounts, the class of 2027 and the profile templates. All of it is saved in one transaction, so a failure leaves the
-/// database empty. Every row is audited as the system with the reason <see cref="AuditReason"/>.
+/// Loads the demo data when <c>Seed:Enabled</c> is true (06-seed-data.md, MASTER_PLAN.md section 13), in stages that each run
+/// only when their tables are empty: the base stage (reference data, content, accounts, the class of 2027 and the profile
+/// templates), then the offer files with their offers (B5), then the work queue (B6). A database seeded before a stage existed
+/// gets just the new stages. One run is one transaction, so a failure adds nothing. Every row is audited with the reason
+/// <see cref="AuditReason"/>, as the system, or as the staff persona the demo says did it.
 /// </summary>
 public sealed class DatabaseSeeder
 {
@@ -57,6 +59,7 @@ public sealed class DatabaseSeeder
     private readonly IAuditContext _auditContext;
     private readonly IPasswordHasher<AppUser> _passwordHasher;
     private readonly IClock _clock;
+    private readonly IFileStorage _storage;
     private readonly IHostEnvironment _environment;
     private readonly SeedSettings _settings;
     private readonly ILogger<DatabaseSeeder> _logger;
@@ -66,6 +69,7 @@ public sealed class DatabaseSeeder
         IAuditContext auditContext,
         IPasswordHasher<AppUser> passwordHasher,
         IClock clock,
+        IFileStorage storage,
         IHostEnvironment environment,
         IOptions<SeedSettings> settings,
         ILogger<DatabaseSeeder> logger)
@@ -74,6 +78,7 @@ public sealed class DatabaseSeeder
         _auditContext = auditContext;
         _passwordHasher = passwordHasher;
         _clock = clock;
+        _storage = storage;
         _environment = environment;
         _settings = settings.Value;
         _logger = logger;
@@ -105,14 +110,18 @@ public sealed class DatabaseSeeder
             }
         }
 
-        if (await _db.Institutions.AnyAsync(cancellationToken))
+        // Soft-deleted rows count: a stage that ran once never runs again.
+        var needsBase = !await _db.Institutions.IgnoreQueryFilters().AnyAsync(cancellationToken);
+        var needsOffers = needsBase || !await _db.OfferFiles.IgnoreQueryFilters().AnyAsync(cancellationToken);
+        var needsWorkItems = needsBase || !await _db.WorkQueueItems.IgnoreQueryFilters().AnyAsync(cancellationToken);
+        if (!needsBase && !needsOffers && !needsWorkItems)
         {
-            _logger.LogInformation("The database already holds data, so the demo data seed added nothing.");
+            _logger.LogInformation("The database already holds the demo data, so the seed added nothing.");
             return SeedOutcome.AlreadySeeded;
         }
 
-        var demoPassword = _settings.DemoPassword;
-        if (string.IsNullOrWhiteSpace(demoPassword) || !DemoPersonas.All.All(p => AccountRules.IsStrongPassword(demoPassword, p.Email)))
+        var demoPassword = _settings.DemoPassword ?? string.Empty;
+        if (needsBase && (string.IsNullOrWhiteSpace(demoPassword) || !DemoPersonas.All.All(p => AccountRules.IsStrongPassword(demoPassword, p.Email))))
         {
             _logger.LogError("Seed:DemoPassword is missing or too weak (at least 10 characters with a letter and a digit). "
                 + "Set it in user secrets: dotnet user-secrets set \"Seed:DemoPassword\" \"<password>\" --project MyMassFuture.Api");
@@ -134,16 +143,32 @@ public sealed class DatabaseSeeder
             // A retry starts again from nothing, with the same random seed.
             _db.ChangeTracker.Clear();
             await using var transaction = await _db.Database.BeginTransactionAsync(ct);
-            await LoadAsync(dataDirectory, demoPassword, ct);
+            if (needsBase)
+            {
+                await LoadAsync(dataDirectory, demoPassword, ct);
+            }
+
+            if (needsOffers)
+            {
+                await new OfferSeed(_db, _auditContext, _storage, SaveAsync, dataDirectory, _clock.UtcNow).AddAsync(ct);
+            }
+
+            if (needsWorkItems)
+            {
+                await new WorkItemSeed(_db, _clock.EasternToday).AddAsync(SaveAsync, ct);
+            }
+
             await transaction.CommitAsync(ct);
         }, cancellationToken);
 
         _logger.LogInformation(
-            "Demo data loaded: {Institutions} institutions, {Programs} programs, {Students} students, {Accounts} accounts.",
+            "Demo data loaded: {Institutions} institutions, {Students} students, {Accounts} accounts, {OfferFiles} offer files, {Offers} offers, {WorkItems} work items.",
             await _db.Institutions.CountAsync(cancellationToken),
-            await _db.Programs.CountAsync(cancellationToken),
             await _db.Students.CountAsync(cancellationToken),
-            await _db.AppUsers.CountAsync(cancellationToken));
+            await _db.AppUsers.CountAsync(cancellationToken),
+            await _db.OfferFiles.CountAsync(cancellationToken),
+            await _db.Offers.CountAsync(cancellationToken),
+            await _db.WorkQueueItems.CountAsync(cancellationToken));
         return SeedOutcome.Seeded;
     }
 

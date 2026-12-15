@@ -40,6 +40,10 @@ public class AuthApiFactory : ApiFactory
             services.RemoveAll<INotificationSender>();
             services.AddSingleton<INotificationSender>(Email);
 
+            // Uploads stay in memory instead of App_Data.
+            services.RemoveAll<IFileStorage>();
+            services.AddSingleton<IFileStorage, InMemoryFileStorage>();
+
             services.AddControllers().AddApplicationPart(typeof(ProbeController).Assembly);
         });
     }

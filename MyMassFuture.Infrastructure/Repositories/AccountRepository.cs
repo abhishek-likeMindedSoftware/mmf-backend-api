@@ -4,6 +4,7 @@ using MyMassFuture.Application.Models.Auth;
 using MyMassFuture.Application.Models.Users;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Data;
+using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.Enums;
 
@@ -44,6 +45,24 @@ public sealed class AccountRepository : IAccountRepository
         _db.AppUsers.CountAsync(
             u => u.Id != exceptUserId && u.IsActive && u.UserRoles.Any(r => roleNames.Contains(r.Role.Name)),
             cancellationToken);
+
+    public async Task<IReadOnlyList<UserRef>> GetActiveUsersInRolesAsync(IReadOnlyCollection<string> roleNames, CancellationToken cancellationToken) =>
+        await _db.AppUsers.AsNoTracking()
+            .Where(u => u.IsActive && u.UserRoles.Any(r => roleNames.Contains(r.Role.Name)))
+            .OrderBy(u => u.DisplayName)
+            .Select(u => new UserRef(u.Id, u.DisplayName))
+            .ToListAsync(cancellationToken);
+
+    public Task<bool> IsActiveInRolesAsync(Guid userId, IReadOnlyCollection<string> roleNames, CancellationToken cancellationToken) =>
+        _db.AppUsers.AnyAsync(u => u.Id == userId && u.IsActive && u.UserRoles.Any(r => roleNames.Contains(r.Role.Name)), cancellationToken);
+
+    public async Task<IReadOnlyDictionary<string, int>> CountUsersByRoleAsync(IReadOnlyCollection<string> roleNames, CancellationToken cancellationToken) =>
+        await _db.AppUserRoles
+            .AsNoTracking()
+            .Where(r => roleNames.Contains(r.Role.Name))
+            .GroupBy(r => r.Role.Name)
+            .Select(g => new { Role = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Role, x => x.Count, StringComparer.Ordinal, cancellationToken);
 
     public void AddUser(AppUser user) => _db.AppUsers.Add(user);
 

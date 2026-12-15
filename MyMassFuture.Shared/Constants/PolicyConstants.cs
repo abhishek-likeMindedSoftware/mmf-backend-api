@@ -12,6 +12,8 @@ public static class PolicyConstants
     /// <summary>A Student or Guardian signed in to the portal (<c>GET /api/auth/me</c>).</summary>
     public const string PortalUser = "PortalUser";
 
+    /// <summary>Role Student, <c>app=portal</c>, with or without a linked record (Find your record and the identity questions).</summary>
+    public const string StudentAccount = "StudentAccount";
     /// <summary>Role Student, <c>app=portal</c>, <c>student_id</c> present.</summary>
     public const string Student = "Student";
 

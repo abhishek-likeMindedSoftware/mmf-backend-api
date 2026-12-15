@@ -10,4 +10,10 @@ public interface IStudentRepository
     /// withdrawn, the offer count and the last activity as correlated subqueries. The grid engine composes on it.
     /// </summary>
     IQueryable<StudentGridSource> GridRows();
+
+    /// <summary>The Student 360 header and counts, or null when unknown.</summary>
+    Task<Student360View?> Get360Async(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The work item student card, or null when unknown.</summary>
+    Task<StudentCardView?> GetCardAsync(Guid studentId, CancellationToken cancellationToken);
 }

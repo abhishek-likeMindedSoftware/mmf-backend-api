@@ -19,7 +19,12 @@ public enum LinkStatus { NotLinked, LinkedByVerification, LinkedByDhe, Locked }
 
 public enum LinkStep { FindRecord, VerifyIdentity }
 
-public enum LinkResult { NoMatch, MultipleMatches, Matched, Passed, Failed, Locked }
+/// <summary>
+/// <c>Issued</c>: an identity question set was shown and not answered yet (answering it sets Passed, Failed or Locked on the
+/// same row). <c>Unlocked</c>: DHE staff unlocked the record,
+/// which starts the failed-set count again at zero.
+/// </summary>
+public enum LinkResult { NoMatch, MultipleMatches, Matched, Passed, Failed, Locked, Issued, Unlocked }
 
 public enum HousingInterest { OnCampus, Commute, Undecided }
 
@@ -160,3 +165,6 @@ public enum ProfileTemplatePurpose { Profile, ClaimQuestions }
 public enum ProfileAudience { Student, Guardian }
 
 public enum ProfileSubmissionStatus { InProgress, Completed }
+
+/// <summary>Who a console role is for: DHE staff (every college) or college users (one college).</summary>
+public enum RoleAudience { Staff, Institution }

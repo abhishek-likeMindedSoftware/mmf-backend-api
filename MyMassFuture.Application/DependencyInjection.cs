@@ -33,6 +33,14 @@ public static class DependencyInjection
         services.AddScoped<IStudentGridService, Services.Students.StudentGridService>();
         services.AddScoped<IUserGridService, Services.Users.UserGridService>();
         services.AddScoped<IUserService, Services.Users.UserService>();
+        services.AddScoped<IRoleService, Services.Users.RoleService>();
+
+        // Offer files, work queue and record linking (B5, B6).
+        services.AddScoped<Services.WorkItems.WorkItemFactory>();
+        services.AddScoped<IOfferFileService, Services.OfferFiles.OfferFileService>();
+        services.AddScoped<IWorkItemService, Services.WorkItems.WorkItemService>();
+        services.AddScoped<ILinkingService, Services.Linking.LinkingService>();
+        services.AddScoped<IStudentRecordService, Services.Students.StudentRecordService>();
 
         return services;
     }

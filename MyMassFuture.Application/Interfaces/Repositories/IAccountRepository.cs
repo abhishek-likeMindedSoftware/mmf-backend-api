@@ -1,6 +1,7 @@
 using MyMassFuture.Application.Models.Auth;
 using MyMassFuture.Application.Models.Users;
 using MyMassFuture.Core.Entities;
+using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Application.Interfaces.Repositories;
@@ -31,6 +32,15 @@ public interface IAccountRepository
 
     /// <summary>How many active accounts other than <paramref name="exceptUserId"/> hold any of the roles.</summary>
     Task<int> CountOtherActiveUsersInRolesAsync(IReadOnlyCollection<string> roleNames, Guid exceptUserId, CancellationToken cancellationToken);
+
+    /// <summary>How many accounts (active or not) hold each of the roles; a role nobody holds is left out.</summary>
+    /// <summary>Active users in any of <paramref name="roleNames"/>, by display name (work item assignees).</summary>
+    Task<IReadOnlyList<UserRef>> GetActiveUsersInRolesAsync(IReadOnlyCollection<string> roleNames, CancellationToken cancellationToken);
+
+    /// <summary>True when the user is active and in any of <paramref name="roleNames"/>.</summary>
+    Task<bool> IsActiveInRolesAsync(Guid userId, IReadOnlyCollection<string> roleNames, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<string, int>> CountUsersByRoleAsync(IReadOnlyCollection<string> roleNames, CancellationToken cancellationToken);
 
     void AddUser(AppUser user);
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs.Users;
 
 namespace MyMassFuture.Application.Tests.Auth;
 
@@ -40,7 +41,10 @@ public sealed class DemoAuthServiceTests : IDisposable
         var result = await scope.Demo.SignInAsync("ERIN", default);
 
         result.Data!.Portal.Should().BeNull();
-        result.Data.Console!.User.Roles.Should().Equal(RoleConstants.ProgramAdministrator);
+        var user = result.Data.Console!.User;
+        user.Roles.Should().Equal(new RoleRef(RoleConstants.ProgramAdministrator, "Program Administrator"));
+        user.Permissions.Should().Contain(new[] { PermissionConstants.UsersManage, PermissionConstants.ProfileTemplatesEdit })
+            .And.NotContain(new[] { PermissionConstants.RolesManage, PermissionConstants.DeliveriesAcknowledge });
         result.Data.Console.App.Should().Be(AppNames.Console);
 
         using var check = _host.NewScope();

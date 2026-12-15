@@ -1,4 +1,5 @@
 using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.DTOs.Users;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Shared.DTOs.Auth;
@@ -41,12 +42,16 @@ public sealed record MeGuardianDto(Guid GuardianId, IReadOnlyList<MeGuardianStud
 
 public sealed record MeGuardianStudentDto(Guid StudentId, string DisplayName);
 
-/// <summary>Who is signed in to the console (<c>GET /auth/console/me</c>).</summary>
+/// <summary>
+/// Who is signed in to the console (<c>GET /auth/console/me</c>): their console roles and everything those roles allow
+/// (DHE_CONSOLE_PLAN.md section 7.3). The console checks <see cref="Permissions"/>, never role names.
+/// </summary>
 public sealed record ConsoleMeDto(
     Guid UserId,
     string Email,
     string DisplayName,
-    IReadOnlyList<string> Roles,
+    IReadOnlyList<RoleRef> Roles,
+    IReadOnlyList<string> Permissions,
     InstitutionRef? Institution,
     bool MustChangePassword,
     string Environment,

@@ -9,6 +9,12 @@ public static class ConsoleCaller
     /// <summary>A Program Administrator or Super Administrator.</summary>
     public static bool IsAdministrator(ICurrentUser user) => RoleConstants.AdministratorRoles.Any(user.IsInRole);
 
+    /// <summary>DHE staff who can change records: Super Administrator, Program Administrator or Operations Analyst.</summary>
+    public static bool IsStaffOperator(ICurrentUser user) => RoleConstants.StaffOperatorRoles.Any(user.IsInRole);
+
+    /// <summary>Any DHE staff role, read-only included.</summary>
+    public static bool IsStaff(ICurrentUser user) => RoleConstants.StaffRoles.Any(user.IsInRole);
+
     /// <summary>The college of an institution user; null for DHE staff.</summary>
     public static Guid? InstitutionScope(ICurrentUser user) =>
         user.IsInRole(RoleConstants.InstitutionUser) && !RoleConstants.StaffRoles.Any(user.IsInRole) ? user.InstitutionId ?? Guid.Empty : null;

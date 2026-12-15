@@ -2,6 +2,7 @@ using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Core.Models;
+using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Shared.DTOs.Console;
 
@@ -14,11 +15,13 @@ public sealed class ConsoleLookupService : IConsoleLookupService
     public const int StudentLookupMinLength = 2;
 
     private readonly IReferenceRepository _reference;
+    private readonly IAccountRepository _accounts;
     private readonly ICurrentUser _currentUser;
 
-    public ConsoleLookupService(IReferenceRepository reference, ICurrentUser currentUser)
+    public ConsoleLookupService(IReferenceRepository reference, IAccountRepository accounts, ICurrentUser currentUser)
     {
         _reference = reference;
+        _accounts = accounts;
         _currentUser = currentUser;
     }
 
@@ -28,11 +31,17 @@ public sealed class ConsoleLookupService : IConsoleLookupService
         var institutions = await _reference.GetInstitutionsAsync(ConsoleCaller.InstitutionScope(_currentUser), cancellationToken);
         var terms = await _reference.GetTermsAsync(cancellationToken);
         var categories = await _reference.GetChoiceCategoriesAsync(cancellationToken);
+
+        // Work items go to DHE staff who can act on them; institution users never assign work.
+        var assignable = ConsoleCaller.IsStaff(_currentUser)
+            ? await _accounts.GetActiveUsersInRolesAsync(RoleConstants.StaffOperatorRoles, cancellationToken)
+            : [];
         return ServiceResult<ConsoleLookupsDto>.Ok(new ConsoleLookupsDto(
             institutions,
             terms,
             categories.Select(c => new ChoiceCategoryDto(c.Code, LookupCategories.DisplayName(c.Code),
-                c.Choices.Select(v => new ChoiceDto(v.Code, v.Label)).ToList())).ToList()));
+                c.Choices.Select(v => new ChoiceDto(v.Code, v.Label)).ToList())).ToList(),
+            assignable));
     }
 
     public async Task<ServiceResult<IReadOnlyList<StudentRef>>> SearchStudentsAsync(string? query, CancellationToken cancellationToken)

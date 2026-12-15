@@ -85,6 +85,9 @@ public static class AuthExtensions
             .AddPolicy(PolicyConstants.PortalUser, p => p
                 .RequireRole(RoleConstants.PortalRoles)
                 .RequireClaim(MmfClaimTypes.App, AppNames.Portal))
+            .AddPolicy(PolicyConstants.StudentAccount, p => p
+                .RequireRole(RoleConstants.Student)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Portal))
             .AddPolicy(PolicyConstants.Student, p => p
                 .RequireRole(RoleConstants.Student)
                 .RequireClaim(MmfClaimTypes.App, AppNames.Portal)

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Models.Profiles;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Shared.Constants;
@@ -88,7 +89,6 @@ internal static class ProfileFormBuilder
     public const string English = "en";
     private const string SasidMask = "••••••";
     private const int SasidVisibleDigits = 4;
-    private const int AdultAge = 18;
     private const string ListSeparator = ", ";
     private static readonly CultureInfo UsCulture = CultureInfo.GetCultureInfo("en-US");
 
@@ -322,7 +322,7 @@ internal static class ProfileFormBuilder
         var s = student?.Student;
         var facts = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            [ProfileFacts.StudentIsUnder18] = s is null ? null : AgeOn(s.DateOfBirth, today) < AdultAge,
+            [ProfileFacts.StudentIsUnder18] = s is null ? null : StudentAge.IsUnder18(s.DateOfBirth, today),
             [ProfileFacts.StudentGraduationYear] = s?.GraduationYear,
             [ProfileFacts.StudentState] = s?.State,
             [ProfileFacts.StudentFirstName] = s?.FirstName,
@@ -463,12 +463,6 @@ internal static class ProfileFormBuilder
         }
 
         return (total == 0 ? 100 : answered * 100 / total, missing);
-    }
-
-    private static int AgeOn(DateOnly birthDate, DateOnly today)
-    {
-        var age = today.Year - birthDate.Year;
-        return birthDate > today.AddYears(-age) ? age - 1 : age;
     }
 
     /// <summary>The value of a bound question from the record's column. Unknown columns read as empty.</summary>

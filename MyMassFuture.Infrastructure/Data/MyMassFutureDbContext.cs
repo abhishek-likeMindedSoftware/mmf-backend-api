@@ -161,8 +161,20 @@ public class MyMassFutureDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MyMassFutureDbContext).Assembly);
+        if (Database.IsSqlServer())
+        {
+            // Work item numbers (WQ-1042). SQLite (the service tests) has no sequences; WorkItemRepository counts there instead.
+            modelBuilder.HasSequence<int>(WorkItemNumberSequence).StartsAt(WorkItemNumberStart);
+        }
+
         ApplyModelConventions(modelBuilder);
     }
+
+    /// <summary>The SQL Server sequence behind <c>WorkQueueItem.Number</c>.</summary>
+    public const string WorkItemNumberSequence = "WorkItemNumbers";
+
+    /// <summary>The first work item number when the database has none (the demo seed restarts the sequence after its own items).</summary>
+    public const int WorkItemNumberStart = 1001;
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

@@ -28,9 +28,6 @@ public static class GridFileWriter
 
     private const int MaxSheetNameLength = 31;
 
-    /// <summary>Characters that make a spreadsheet treat a text cell as a formula (CSV injection).</summary>
-    private static readonly char[] FormulaStarts = ['=', '+', '-', '@', '\t', '\r'];
-
     public static string ContentType(GridExportFormat format) => format == GridExportFormat.Csv ? CsvContentType : XlsxContentType;
 
     public static string Extension(GridExportFormat format) => format == GridExportFormat.Csv ? "csv" : "xlsx";
@@ -113,13 +110,5 @@ public static class GridFileWriter
         _ => GridLabels.LabelOf(value),
     };
 
-    private static string CsvField(string value, bool guardFormula = false)
-    {
-        if (guardFormula && value.Length > 0 && Array.IndexOf(FormulaStarts, value[0]) >= 0)
-        {
-            value = "'" + value;
-        }
-
-        return value.AsSpan().IndexOfAny(",\"\r\n") >= 0 ? "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : value;
-    }
+    private static string CsvField(string value, bool guardFormula = false) => MyMassFuture.Application.Common.Csv.Field(value, guardFormula);
 }

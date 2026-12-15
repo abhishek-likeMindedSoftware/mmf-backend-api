@@ -8,6 +8,9 @@ public sealed record ReasonRequest(string Reason);
 /// <summary>Whether an action is open to the caller, and why not (DHE_CONSOLE_PLAN.md section 8.2).</summary>
 public sealed record ActionStateDto(string Action, bool Allowed, string? Reason);
 
+/// <summary>A console user by id and display name (assignees, pickers).</summary>
+public sealed record UserRef(Guid UserId, string DisplayName);
+
 /// <summary>A term by code and name.</summary>
 public sealed record TermRef(string Code, string Name);
 

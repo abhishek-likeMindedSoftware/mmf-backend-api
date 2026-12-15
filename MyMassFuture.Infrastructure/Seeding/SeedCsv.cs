@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using MyMassFuture.Application.Common;
 
 namespace MyMassFuture.Infrastructure.Seeding;
 
@@ -14,69 +15,22 @@ internal static class SeedCsv
             throw new FileNotFoundException($"Seed file {fileName} was not found in {directory}.", path);
         }
 
-        var lines = (await File.ReadAllLinesAsync(path, Encoding.UTF8, cancellationToken))
-            .Where(l => !string.IsNullOrWhiteSpace(l))
-            .ToList();
-        if (lines.Count == 0)
+        var records = Csv.Parse(await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken));
+        if (records.Count == 0)
         {
             return [];
         }
 
-        var header = Split(lines[0]);
-        return lines.Skip(1).Select((line, index) =>
+        var header = records[0];
+        return records.Skip(1).Select((values, index) =>
         {
-            var values = Split(line);
             if (values.Count != header.Count)
             {
-                throw new FormatException($"{fileName} line {index + 2} has {values.Count} values; the header has {header.Count}.");
+                throw new FormatException($"{fileName} record {index + 2} has {values.Count} values; the header has {header.Count}.");
             }
 
             return new SeedCsvRow(fileName, index + 2, header.Zip(values).ToDictionary(p => p.First, p => p.Second, StringComparer.OrdinalIgnoreCase));
         }).ToList();
-    }
-
-    private static List<string> Split(string line)
-    {
-        var values = new List<string>();
-        var current = new StringBuilder();
-        var quoted = false;
-
-        for (var i = 0; i < line.Length; i++)
-        {
-            var c = line[i];
-            if (quoted)
-            {
-                if (c == '"' && i + 1 < line.Length && line[i + 1] == '"')
-                {
-                    current.Append('"');
-                    i++;
-                }
-                else if (c == '"')
-                {
-                    quoted = false;
-                }
-                else
-                {
-                    current.Append(c);
-                }
-            }
-            else if (c == '"')
-            {
-                quoted = true;
-            }
-            else if (c == ',')
-            {
-                values.Add(current.ToString().Trim());
-                current.Clear();
-            }
-            else
-            {
-                current.Append(c);
-            }
-        }
-
-        values.Add(current.ToString().Trim());
-        return values;
     }
 }
 

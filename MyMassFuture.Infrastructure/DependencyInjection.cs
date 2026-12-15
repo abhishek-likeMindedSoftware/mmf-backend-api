@@ -52,7 +52,14 @@ public static class DependencyInjection
         services.AddScoped<IProfileRepository, ProfileRepository>();
         services.AddScoped<IReferenceRepository, ReferenceRepository>();
         services.AddScoped<IStudentRepository, StudentRepository>();
+        services.AddScoped<IOfferFileRepository, OfferFileRepository>();
+        services.AddScoped<IWorkItemRepository, WorkItemRepository>();
+        services.AddScoped<ILinkingRepository, LinkingRepository>();
         services.TryAddSingleton<IGridQueryExecutor, EfGridQueryExecutor>();
+
+        // Uploaded originals: a local folder until Azure Blob Storage comes with production hosting.
+        services.AddOptions<FileStorageSettings>().BindConfiguration(FileStorageSettings.SectionName);
+        services.TryAddSingleton<IFileStorage, LocalFileStorage>();
 
         // Email: the Pickup provider is the only one until B12 (EmailSettings validates the provider at start).
         services.TryAddSingleton<INotificationSender, PickupDirectoryEmailSender>();

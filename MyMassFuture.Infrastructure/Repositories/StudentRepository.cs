@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Models.Students;
 using MyMassFuture.Infrastructure.Data;
+using MyMassFuture.Shared.DTOs.Students;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Infrastructure.Repositories;
@@ -70,4 +71,63 @@ public sealed class StudentRepository : IStudentRepository
                 : r.LastEventAt,
         });
     }
+
+    public Task<Student360View?> Get360Async(Guid studentId, CancellationToken cancellationToken) =>
+        _db.Students.AsNoTracking()
+            .Where(s => s.Id == studentId)
+            .Select(s => new Student360View
+            {
+                Id = s.Id,
+                FirstName = s.FirstName,
+                MiddleName = s.MiddleName,
+                LastName = s.LastName,
+                PreferredName = s.PreferredName,
+                Sasid = s.Sasid,
+                DateOfBirth = s.DateOfBirth,
+                HighSchool = s.HighSchool.Name,
+                District = s.HighSchool.District,
+                ClassYear = s.GraduationYear,
+                LinkStatus = s.LinkStatus,
+                UserId = s.UserId,
+                LinkedAccountEmail = s.User == null ? null : s.User.Email,
+                LinkedAt = s.LinkedAt,
+                CompletenessPercent = s.ProfileCompletenessPercent,
+                Counts = new StudentCountsDto(
+                    _db.Offers.Count(o => o.StudentId == s.Id),
+                    _db.Claims.Count(c => c.StudentId == s.Id),
+                    _db.StudentTasks.Count(t => t.StudentId == s.Id && t.Status != StudentTaskStatus.Done),
+                    _db.StudentDocuments.Count(d => d.StudentId == s.Id),
+                    _db.MessageThreads.Count(t => t.StudentId == s.Id && t.Status == ThreadStatus.Open),
+                    _db.ProfileChangeRequests.Count(r => r.StudentId == s.Id &&
+                        (r.Status == ChangeRequestStatus.Submitted || r.Status == ChangeRequestStatus.InReview))),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<StudentCardView?> GetCardAsync(Guid studentId, CancellationToken cancellationToken) =>
+        _db.Students.AsNoTracking()
+            .Where(s => s.Id == studentId)
+            .Select(s => new StudentCardView
+            {
+                Id = s.Id,
+                FirstName = s.FirstName,
+                LastName = s.LastName,
+                PreferredName = s.PreferredName,
+                Sasid = s.Sasid,
+                DateOfBirth = s.DateOfBirth,
+                HighSchool = s.HighSchool.Name,
+                ClassYear = s.GraduationYear,
+                LinkStatus = s.LinkStatus,
+                OfferCount = _db.Offers.Count(o => o.StudentId == s.Id),
+                ClaimNumber = _db.Claims
+                    .Where(c => c.StudentId == s.Id && c.Status != ClaimStatus.Withdrawn)
+                    .OrderByDescending(c => c.CreatedAt)
+                    .Select(c => c.ClaimNumber)
+                    .FirstOrDefault(),
+                ClaimStatus = _db.Claims
+                    .Where(c => c.StudentId == s.Id && c.Status != ClaimStatus.Withdrawn)
+                    .OrderByDescending(c => c.CreatedAt)
+                    .Select(c => (ClaimStatus?)c.Status)
+                    .FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
 }

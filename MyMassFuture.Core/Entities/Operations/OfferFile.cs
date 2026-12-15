@@ -28,5 +28,14 @@ public class OfferFile : BaseEntity
     public DateTime? ValidatedAt { get; set; }
     public DateTime? PublishedAt { get; set; }
 
+    /// <summary>Offers this file created when it was published.</summary>
+    public int OffersCreated { get; set; }
+
+    /// <summary>Available offers this file replaced the figures of when it was published.</summary>
+    public int OffersUpdated { get; set; }
+
+    /// <summary>Available offers that were missing from this file and were superseded when it was published.</summary>
+    public int OffersSuperseded { get; set; }
+
     public ICollection<OfferFileRecord> Records { get; set; } = [];
 }

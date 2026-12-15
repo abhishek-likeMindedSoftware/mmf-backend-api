@@ -1,0 +1,76 @@
+using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.Enums;
+
+namespace MyMassFuture.Shared.DTOs.Students;
+
+/// <summary><c>GET /api/console/students/{id}</c>: the Student 360 header (DHE_CONSOLE_PLAN.md section 8.2).</summary>
+public sealed class Student360Dto
+{
+    public Guid Id { get; init; }
+    public string FirstName { get; init; } = string.Empty;
+    public string? MiddleName { get; init; }
+    public string LastName { get; init; } = string.Empty;
+    public string? PreferredName { get; init; }
+    public string SasidLast4 { get; init; } = string.Empty;
+    public DateOnly DateOfBirth { get; init; }
+
+    /// <summary>Whole years on today's Eastern date.</summary>
+    public int Age { get; init; }
+    public bool IsUnder18 { get; init; }
+    public string HighSchool { get; init; } = string.Empty;
+    public string District { get; init; } = string.Empty;
+    public int ClassYear { get; init; }
+    public LinkStatus LinkStatus { get; init; }
+    public string? LinkedAccountEmail { get; init; }
+    public DateTime? LinkedAt { get; init; }
+    public int CompletenessPercent { get; init; }
+    public StudentCountsDto Counts { get; init; } = new(0, 0, 0, 0, 0, 0);
+
+    /// <summary>Unlock, LinkToStudent and Unlink, each with whether the caller may use it now and why not.</summary>
+    public IReadOnlyList<ActionStateDto> Actions { get; init; } = [];
+}
+
+/// <summary>The counts on the Student 360 tabs.</summary>
+public sealed record StudentCountsDto(int Offers, int Claims, int OpenTasks, int Documents, int OpenThreads, int OpenCorrections);
+
+/// <summary>A short student card, embedded in a work item (DHE_CONSOLE_PLAN.md section 8.2).</summary>
+public sealed class StudentSummaryDto
+{
+    public Guid Id { get; init; }
+    public string DisplayName { get; init; } = string.Empty;
+    public string SasidLast4 { get; init; } = string.Empty;
+    public string HighSchool { get; init; } = string.Empty;
+    public int ClassYear { get; init; }
+    public LinkStatus LinkStatus { get; init; }
+    public bool IsUnder18 { get; init; }
+    public int OfferCount { get; init; }
+
+    /// <summary>The latest claim that is not withdrawn; null when there is none.</summary>
+    public StudentClaimDto? Claim { get; init; }
+}
+
+/// <summary>One linking step attempt. Never holds identity question answers.</summary>
+public sealed class LinkAttemptDto
+{
+    public Guid Id { get; init; }
+    public DateTime OccurredAt { get; init; }
+    public string AccountEmail { get; init; } = string.Empty;
+    public LinkStep Step { get; init; }
+    public string? EnteredFirstName { get; init; }
+    public string? EnteredLastName { get; init; }
+    public DateOnly? EnteredDateOfBirth { get; init; }
+    public StudentRef? Candidate { get; init; }
+    public IReadOnlyList<string> QuestionCodesAsked { get; init; } = [];
+    public LinkResult Result { get; init; }
+    public int FailedSetCount { get; init; }
+}
+
+/// <summary><c>GET /api/console/students/{id}/linking</c>: the Linking tab of Student 360.</summary>
+public sealed record StudentLinkingTabDto(
+    LinkStatus LinkStatus,
+    string? LinkedAccountEmail,
+    int FailedSetCount,
+    IReadOnlyList<LinkAttemptDto> Attempts);
+
+/// <summary>Links a record to the account of one of its sign-in attempts, with the reason the audit log keeps.</summary>
+public sealed record LinkStudentRequest(Guid LinkAttemptId, string Reason);

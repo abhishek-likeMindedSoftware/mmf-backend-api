@@ -6,6 +6,7 @@ using MyMassFuture.Core.Entities;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Auth;
 using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.DTOs.Users;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Application.Services.Auth;
@@ -173,11 +174,13 @@ public sealed class AccountSessionFactory
             ? new InstitutionRef(code, shortName, slug, segment)
             : null;
 
+        var roles = view.Roles.Where(RoleConstants.ConsoleRoles.Contains).ToArray();
         return new ConsoleMeDto(
             view.UserId,
             view.Email,
             view.DisplayName,
-            view.Roles.Where(RoleConstants.ConsoleRoles.Contains).ToArray(),
+            roles.Select(role => new RoleRef(role, RoleConstants.DisplayName(role))).ToArray(),
+            BuiltInRoles.PermissionsOf(roles),
             institution,
             view.MustChangePassword,
             _environment.EnvironmentName,
