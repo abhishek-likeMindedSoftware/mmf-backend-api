@@ -1,4 +1,7 @@
 using MyMassFuture.Application.Models.Students;
+using MyMassFuture.Core.Entities;
+using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.DTOs.Students;
 
 namespace MyMassFuture.Application.Interfaces.Repositories;
 
@@ -16,4 +19,22 @@ public interface IStudentRepository
 
     /// <summary>The work item student card, or null when unknown.</summary>
     Task<StudentCardView?> GetCardAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>Whether the student exists (and is not deleted).</summary>
+    Task<bool> ExistsAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The tracked student, for a change; null when unknown.</summary>
+    Task<Student?> FindAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The student's claims, newest first, each with its latest delivery status.</summary>
+    Task<IReadOnlyList<ConsoleClaimRowDto>> GetClaimsAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The student's guardian access rows, newest invite first; the relationship is still its lookup code.</summary>
+    Task<IReadOnlyList<ConsoleGuardianAccessDto>> GetGuardianAccessesAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// One page of the audit entries about the student, newest first: the record itself and its offers, claims, guardian
+    /// access, preferences, profile answers and repeatable entries (deleted ones included).
+    /// </summary>
+    Task<Paged<AuditEntryDto>> GetHistoryAsync(Guid studentId, int page, int pageSize, CancellationToken cancellationToken);
 }

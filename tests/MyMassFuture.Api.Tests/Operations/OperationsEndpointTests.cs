@@ -9,7 +9,7 @@ namespace MyMassFuture.Api.Tests.Operations;
 
 /// <summary>
 /// Who may use the B5 and B6 endpoints: offer files and the work queue are for Program Administrators and Operations Analysts,
-/// Student 360 for DHE staff (unlink for Program Administrators), and record linking for student accounts.
+/// Student 360 and its tabs for DHE staff (edit contact for staff operators, unlink for Program Administrators), and record linking for student accounts.
 /// </summary>
 public sealed class OperationsEndpointTests : IClassFixture<AuthApiFactory>
 {
@@ -58,6 +58,7 @@ public sealed class OperationsEndpointTests : IClassFixture<AuthApiFactory>
             (HttpMethod.Put, $"/api/console/offer-file-records/{id}"),
             (HttpMethod.Get, WorkItems), (HttpMethod.Get, $"{WorkItems}/counts"), (HttpMethod.Post, $"{WorkItems}/assign"),
             (HttpMethod.Post, $"{WorkItems}/{id}/resolve"), (HttpMethod.Post, $"{Students}/{id}/unlock"), (HttpMethod.Post, $"{Students}/{id}/link"),
+            (HttpMethod.Put, $"{Students}/{id}/contact"),
         };
 
         foreach (var (method, url) in calls)
@@ -86,6 +87,31 @@ public sealed class OperationsEndpointTests : IClassFixture<AuthApiFactory>
             .StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await Send(HttpMethod.Post, $"{Students}/{studentId}/unlock", TestTokens.Staff(), Reason)).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await Send(HttpMethod.Post, $"{Students}/{Guid.NewGuid()}/unlock", TestTokens.Staff(), Reason)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Student_360_tabs_are_for_staff_and_edit_contact_for_staff_operators()
+    {
+        var studentId = await _factory.SeedAsync(s => s.AddStudent(null, LinkStatus.NotLinked, sasid: "1066660002").Id);
+        var college = TestTokens.Create(AppNames.Console, [RoleConstants.InstitutionUser],
+            new Dictionary<string, string> { [MmfClaimTypes.InstitutionId] = Guid.NewGuid().ToString() });
+        const string ShortReason = "{\"preferredLanguage\":\"en\",\"reason\":\"short\"}";
+
+        foreach (var tab in new[] { "profile", "offers", "offers/values?field=status", "claims", "guardians", "history?page=1" })
+        {
+            (await Send(HttpMethod.Get, $"{Students}/{studentId}/{tab}", TestTokens.Staff(RoleConstants.ReadOnly))).StatusCode.Should().Be(HttpStatusCode.OK, tab);
+            (await Send(HttpMethod.Get, $"{Students}/{Guid.NewGuid()}/{tab}", TestTokens.Staff())).StatusCode.Should().Be(HttpStatusCode.NotFound, tab);
+            (await Send(HttpMethod.Get, $"{Students}/{studentId}/{tab}", college)).StatusCode.Should().Be(HttpStatusCode.Forbidden, tab);
+            (await Send(HttpMethod.Get, $"{Students}/{studentId}/{tab}", TestTokens.Student())).StatusCode.Should().Be(HttpStatusCode.Forbidden, tab);
+            (await Send(HttpMethod.Get, $"{Students}/{studentId}/{tab}", token: null)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, tab);
+        }
+
+        (await Send(HttpMethod.Put, $"{Students}/{studentId}/contact", TestTokens.Staff(RoleConstants.ReadOnly), ShortReason))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Put, $"{Students}/{studentId}/contact", TestTokens.Staff(RoleConstants.OperationsAnalyst), ShortReason))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Send(HttpMethod.Put, $"{Students}/{Guid.NewGuid()}/contact", TestTokens.Staff(RoleConstants.ProgramAdministrator), ShortReason))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

@@ -27,6 +27,17 @@ internal sealed class ProfileCatalogIndex
 
     public ProfileTemplate? Template(Guid id) => Catalog.Templates.FirstOrDefault(t => t.Id == id);
 
+    /// <summary>
+    /// The profile template that applies (03-business-rules.md section 2.1): the Published Profile template of the audience for
+    /// the term, otherwise the Published one with no term; null when neither exists.
+    /// </summary>
+    public ProfileTemplate? ResolveProfile(ProfileAudience audience, Guid? termId) =>
+        Catalog.Templates
+            .Where(t => t is { Purpose: ProfileTemplatePurpose.Profile, Status: PublishStatus.Published } && t.Audience == audience
+                && (t.TermId == null || t.TermId == termId))
+            .OrderBy(t => t.TermId == null ? 1 : 0)
+            .FirstOrDefault();
+
     public int AnswerCount(Guid questionId) => Catalog.AnswerCounts.GetValueOrDefault(questionId);
 
     public IReadOnlyList<ProfileSection> SubSectionsOf(Guid sectionId) =>

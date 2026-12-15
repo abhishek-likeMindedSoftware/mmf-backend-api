@@ -3,6 +3,7 @@ using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Services.Grid;
 using MyMassFuture.Application.Services.Linking;
 using MyMassFuture.Application.Services.OfferFiles;
+using MyMassFuture.Application.Services.Reference;
 using MyMassFuture.Application.Services.Students;
 using MyMassFuture.Application.Services.WorkItems;
 using MyMassFuture.Application.Tests.Data;
@@ -108,6 +109,25 @@ internal sealed class OperationsTestHost : IDisposable
         var service = new StudentRecordService(
             new StudentRepository(context), new LinkingRepository(context), new AccountRepository(context), new UnitOfWork(context), user,
             Db.AuditContext, Db.Clock);
+        return await act(service);
+    }
+
+    public async Task<T> Tabs<T>(FakeCurrentUser user, Func<IStudent360Service, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var service = new Student360Service(
+            new StudentRepository(context), new OfferFileRepository(context), new ProfileRepository(context), new ReferenceRepository(context),
+            new UnitOfWork(context), user, Db.AuditContext, Db.Clock, Grid(context));
+        return await act(service);
+    }
+
+    public async Task<T> Reference<T>(FakeCurrentUser user, Func<IReferenceDataService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var service = new ReferenceDataService(
+            new ReferenceDataRepository(context), new EfGridQueryExecutor(), Grid(context), new UnitOfWork(context), user, Db.AuditContext);
         return await act(service);
     }
 

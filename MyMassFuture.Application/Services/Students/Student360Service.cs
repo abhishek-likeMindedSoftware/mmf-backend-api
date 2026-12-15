@@ -1,0 +1,224 @@
+using MyMassFuture.Application.Common;
+using MyMassFuture.Application.Interfaces.Repositories;
+using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Application.Models.OfferFiles;
+using MyMassFuture.Application.Models.Profiles;
+using MyMassFuture.Application.Services.Grid;
+using MyMassFuture.Application.Services.OfferFiles;
+using MyMassFuture.Application.Services.Profiles;
+using MyMassFuture.Core.Entities;
+using MyMassFuture.Core.Models;
+using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.DTOs.Grid;
+using MyMassFuture.Shared.DTOs.OfferFiles;
+using MyMassFuture.Shared.DTOs.Profiles;
+using MyMassFuture.Shared.DTOs.Students;
+using MyMassFuture.Shared.Enums;
+
+namespace MyMassFuture.Application.Services.Students;
+
+/// <inheritdoc cref="IStudent360Service"/>
+public sealed class Student360Service : IStudent360Service
+{
+    public const int HistoryPageSize = 50;
+    public const string AuditEditContact = "Staff.EditContact";
+
+    /// <summary>The bound fields Edit contact changes (StudentProfileTabDto.StaffEditableFields).</summary>
+    public static readonly IReadOnlyList<string> StaffEditableFields =
+    [
+        nameof(Student.PreferredName), nameof(Student.Email), nameof(Student.MobilePhone), nameof(Student.SmsOptIn), nameof(Student.PreferredLanguage),
+    ];
+
+    private const string ReasonMessage = "Enter a reason of at least 10 characters.";
+
+    private readonly IStudentRepository _students;
+    private readonly IOfferFileRepository _offers;
+    private readonly IProfileRepository _profiles;
+    private readonly IReferenceRepository _reference;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ICurrentUser _currentUser;
+    private readonly IAuditContext _auditContext;
+    private readonly IClock _clock;
+    private readonly IGridService _grid;
+
+    public Student360Service(
+        IStudentRepository students,
+        IOfferFileRepository offers,
+        IProfileRepository profiles,
+        IReferenceRepository reference,
+        IUnitOfWork unitOfWork,
+        ICurrentUser currentUser,
+        IAuditContext auditContext,
+        IClock clock,
+        IGridService grid)
+    {
+        _students = students;
+        _offers = offers;
+        _profiles = profiles;
+        _reference = reference;
+        _unitOfWork = unitOfWork;
+        _currentUser = currentUser;
+        _auditContext = auditContext;
+        _clock = clock;
+        _grid = grid;
+    }
+
+    public async Task<ServiceResult<StudentProfileTabDto>> GetProfileAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        var data = ConsoleCaller.IsStaff(_currentUser) ? await _profiles.GetStudentFormDataAsync(studentId, cancellationToken) : null;
+        if (data is null)
+        {
+            return ServiceResult<StudentProfileTabDto>.NotFound();
+        }
+
+        var form = await BuildFormAsync(data, cancellationToken);
+        return ServiceResult<StudentProfileTabDto>.Ok(ProfileTab(data.Student, form));
+    }
+
+    public async Task<ServiceResult<GridResult<ConsoleOfferRowDto>>> GetOffersAsync(Guid studentId, GridQuery query, CancellationToken cancellationToken) =>
+        await VisibleAsync(studentId, cancellationToken)
+            ? await _grid.PageAsync(OfferFileGrids.Offers, OffersOf(studentId), query, cancellationToken)
+            : ServiceResult<GridResult<ConsoleOfferRowDto>>.NotFound();
+
+    public async Task<ServiceResult<IReadOnlyList<ColumnValueDto>>> GetOfferValuesAsync(Guid studentId, GridValuesQuery query, CancellationToken cancellationToken) =>
+        await VisibleAsync(studentId, cancellationToken)
+            ? await _grid.ValuesAsync(OfferFileGrids.Offers, OffersOf(studentId), query, cancellationToken)
+            : ServiceResult<IReadOnlyList<ColumnValueDto>>.NotFound();
+
+    public async Task<ServiceResult<GridFile>> ExportOffersAsync(Guid studentId, GridExportQuery query, CancellationToken cancellationToken) =>
+        await VisibleAsync(studentId, cancellationToken)
+            ? await _grid.ExportAsync(OfferFileGrids.Offers, OffersOf(studentId), query, cancellationToken)
+            : ServiceResult<GridFile>.NotFound();
+
+    public async Task<ServiceResult<IReadOnlyList<ConsoleClaimRowDto>>> GetClaimsAsync(Guid studentId, CancellationToken cancellationToken) =>
+        await VisibleAsync(studentId, cancellationToken)
+            ? ServiceResult<IReadOnlyList<ConsoleClaimRowDto>>.Ok(await _students.GetClaimsAsync(studentId, cancellationToken))
+            : ServiceResult<IReadOnlyList<ConsoleClaimRowDto>>.NotFound();
+
+    public async Task<ServiceResult<IReadOnlyList<ConsoleGuardianAccessDto>>> GetGuardiansAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        if (!await VisibleAsync(studentId, cancellationToken))
+        {
+            return ServiceResult<IReadOnlyList<ConsoleGuardianAccessDto>>.NotFound();
+        }
+
+        var rows = await _students.GetGuardianAccessesAsync(studentId, cancellationToken);
+        if (rows.Count == 0)
+        {
+            return ServiceResult<IReadOnlyList<ConsoleGuardianAccessDto>>.Ok(rows);
+        }
+
+        // The relationship is stored as a lookup code; staff read its label (an inactive code shows as stored).
+        var relationships = (await _reference.GetChoiceCategoriesAsync(cancellationToken))
+            .FirstOrDefault(c => c.Code == LookupCategories.Relationship)?.Choices ?? [];
+        var labels = relationships.ToDictionary(c => c.Code, c => c.Label, StringComparer.Ordinal);
+        IReadOnlyList<ConsoleGuardianAccessDto> labelled = rows
+            .Select(r => labels.TryGetValue(r.Relationship, out var label) ? Relabel(r, label) : r)
+            .ToList();
+        return ServiceResult<IReadOnlyList<ConsoleGuardianAccessDto>>.Ok(labelled);
+    }
+
+    public async Task<ServiceResult<Paged<AuditEntryDto>>> GetHistoryAsync(Guid studentId, int page, CancellationToken cancellationToken) =>
+        await VisibleAsync(studentId, cancellationToken)
+            ? ServiceResult<Paged<AuditEntryDto>>.Ok(await _students.GetHistoryAsync(studentId, Math.Max(page, 1), HistoryPageSize, cancellationToken))
+            : ServiceResult<Paged<AuditEntryDto>>.NotFound();
+
+    public async Task<ServiceResult<StudentProfileTabDto>> UpdateContactAsync(Guid studentId, UpdateStudentContactRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var data = ConsoleCaller.IsStaff(_currentUser) ? await _profiles.GetStudentFormDataAsync(studentId, cancellationToken) : null;
+        if (data is null)
+        {
+            return ServiceResult<StudentProfileTabDto>.NotFound();
+        }
+
+        if (!ConsoleCaller.IsStaffOperator(_currentUser))
+        {
+            return ServiceResult<StudentProfileTabDto>.Forbidden();
+        }
+
+        if (!ReasonRules.IsValid(request.Reason))
+        {
+            return ServiceResult<StudentProfileTabDto>.Invalid(ErrorCodes.ReasonRequired, ReasonMessage);
+        }
+
+        var categories = await _reference.GetChoiceCategoriesAsync(cancellationToken);
+        var language = request.PreferredLanguage.Trim().ToLowerInvariant();
+        var languages = categories.FirstOrDefault(c => c.Code == LookupCategories.Language)?.Choices ?? [];
+        if (!languages.Any(c => c.Code == language))
+        {
+            return ServiceResult<StudentProfileTabDto>.ValidationFailed(
+                new Dictionary<string, string[]> { ["preferredLanguage"] = ["Choose a language from the list."] });
+        }
+
+        var student = (await _students.FindAsync(studentId, cancellationToken))!;
+        student.PreferredName = Clean(request.PreferredName);
+        student.Email = Clean(request.Email);
+        student.MobilePhone = Clean(request.MobilePhone);
+        student.SmsOptIn = request.SmsOptIn && student.MobilePhone is not null;
+        student.PreferredLanguage = language;
+
+        // Completeness counts the contact questions, so it is worked out again on the changed record (03-business-rules.md section 2).
+        var changed = new StudentFormData { Student = student, HighSchoolName = data.HighSchoolName, Answers = data.Answers, Entries = data.Entries };
+        var form = await BuildFormAsync(changed, cancellationToken, categories);
+        if (form is not null)
+        {
+            student.ProfileCompletenessPercent = form.CompletenessPercent;
+        }
+
+        _auditContext.Reason = request.Reason.Trim();
+        _auditContext.AddAction(AuditEditContact, nameof(Student), student.Id);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ServiceResult<StudentProfileTabDto>.Ok(ProfileTab(student, form));
+    }
+
+    /// <summary>The student's resolved profile form for DHE staff (Hidden and DHE-only questions included); null when no template is published.</summary>
+    private async Task<ProfileFormDto?> BuildFormAsync(
+        StudentFormData data, CancellationToken cancellationToken, IReadOnlyList<ChoiceCategoryView>? categories = null)
+    {
+        var index = new ProfileCatalogIndex(await _profiles.LoadCatalogAsync(forUpdate: false, cancellationToken));
+        var template = index.ResolveProfile(ProfileAudience.Student, await _reference.FindCurrentTermIdAsync(cancellationToken));
+        if (template is null)
+        {
+            return null;
+        }
+
+        categories ??= await _reference.GetChoiceCategoriesAsync(cancellationToken);
+        return ProfileFormBuilder.Build(
+            index, template, data, categories, ProfileFormBuilder.English, _clock.EasternToday,
+            new ProfileFormOptions(HideDheOnly: false, IncludeHidden: true));
+    }
+
+    private static StudentProfileTabDto ProfileTab(Student student, ProfileFormDto? form) => new()
+    {
+        Sasid = student.Sasid,
+        Form = form,
+        StaffEditableFields = StaffEditableFields,
+        Contact = new StudentContactDto(student.PreferredName, student.Email, student.MobilePhone, student.SmsOptIn, student.PreferredLanguage),
+    };
+
+    private static ConsoleGuardianAccessDto Relabel(ConsoleGuardianAccessDto row, string label) => new()
+    {
+        Id = row.Id,
+        GuardianName = row.GuardianName,
+        InviteEmail = row.InviteEmail,
+        Relationship = label,
+        Status = row.Status,
+        CanSeeOffers = row.CanSeeOffers,
+        CanSeeClaimStatus = row.CanSeeClaimStatus,
+        CanGetReminders = row.CanGetReminders,
+        InvitedAt = row.InvitedAt,
+        AcceptedAt = row.AcceptedAt,
+        RevokedAt = row.RevokedAt,
+        Details = row.Details,
+    };
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private async Task<bool> VisibleAsync(Guid studentId, CancellationToken cancellationToken) =>
+        ConsoleCaller.IsStaff(_currentUser) && await _students.ExistsAsync(studentId, cancellationToken);
+
+    private IQueryable<ConsoleOfferGridSource> OffersOf(Guid studentId) =>
+        _offers.OfferGridRows().Where(o => o.StudentId == studentId);
+}

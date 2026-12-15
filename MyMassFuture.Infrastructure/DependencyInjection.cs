@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<IContentRepository, ContentRepository>();
         services.AddScoped<IProfileRepository, ProfileRepository>();
         services.AddScoped<IReferenceRepository, ReferenceRepository>();
+        services.AddScoped<IReferenceDataRepository, ReferenceDataRepository>();
         services.AddScoped<IStudentRepository, StudentRepository>();
         services.AddScoped<IOfferFileRepository, OfferFileRepository>();
         services.AddScoped<IWorkItemRepository, WorkItemRepository>();

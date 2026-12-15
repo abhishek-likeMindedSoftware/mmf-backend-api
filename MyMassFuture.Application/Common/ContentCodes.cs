@@ -55,6 +55,9 @@ public static class LookupCategories
         [CollegePriority] = "College priorities",
     };
 
+    /// <summary>Every known list, the ones staff can add values to in Reference Data.</summary>
+    public static bool IsKnown(string category) => Names.ContainsKey(category);
+
     /// <summary>The list's name for people ("Support needs"); an unknown category is split into words.</summary>
     public static string DisplayName(string category)
     {

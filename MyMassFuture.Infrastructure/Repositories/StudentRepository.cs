@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Models.Students;
+using MyMassFuture.Core.Entities;
+using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Infrastructure.Data;
 using MyMassFuture.Shared.DTOs.Students;
 using MyMassFuture.Shared.Enums;
@@ -130,4 +132,99 @@ public sealed class StudentRepository : IStudentRepository
                     .FirstOrDefault(),
             })
             .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<bool> ExistsAsync(Guid studentId, CancellationToken cancellationToken) =>
+        _db.Students.AnyAsync(s => s.Id == studentId, cancellationToken);
+
+    public Task<Student?> FindAsync(Guid studentId, CancellationToken cancellationToken) =>
+        _db.Students.FirstOrDefaultAsync(s => s.Id == studentId, cancellationToken);
+
+    public async Task<IReadOnlyList<ConsoleClaimRowDto>> GetClaimsAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        var rows = await _db.Claims.AsNoTracking()
+            .Where(c => c.StudentId == studentId)
+            .OrderByDescending(c => c.CreatedAt)
+            .Select(c => new
+            {
+                c.Id,
+                c.ClaimNumber,
+                c.Student.FirstName,
+                c.Student.LastName,
+                c.Student.PreferredName,
+                c.Student.Sasid,
+                Institution = new InstitutionRef(c.Institution.Code, c.Institution.ShortName, c.Institution.Slug, c.Institution.Segment),
+                ProgramName = c.Program == null ? null : c.Program.Name,
+                c.Status,
+                c.HousingInterest,
+                c.SubmittedAt,
+                DeliveryStatus = c.Deliveries.OrderByDescending(d => d.CreatedAt).Select(d => (DeliveryStatus?)d.Status).FirstOrDefault(),
+            })
+            .ToListAsync(cancellationToken);
+        return rows
+            .Select(r => new ConsoleClaimRowDto(
+                r.Id,
+                r.ClaimNumber,
+                new StudentRef(studentId, $"{r.PreferredName ?? r.FirstName} {r.LastName}", r.LastName, r.FirstName,
+                    r.Sasid.Length > SasidSuffixLength ? r.Sasid[^SasidSuffixLength..] : r.Sasid),
+                r.Institution,
+                r.ProgramName,
+                r.Status,
+                r.HousingInterest,
+                r.SubmittedAt,
+                r.DeliveryStatus))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<ConsoleGuardianAccessDto>> GetGuardianAccessesAsync(Guid studentId, CancellationToken cancellationToken) =>
+        await _db.GuardianAccesses.AsNoTracking()
+            .Where(g => g.StudentId == studentId)
+            .OrderByDescending(g => g.InvitedAt)
+            .Select(g => new ConsoleGuardianAccessDto
+            {
+                Id = g.Id,
+                GuardianName = g.Guardian == null ? null : g.Guardian.FirstName + " " + g.Guardian.LastName,
+                InviteEmail = g.InviteEmail,
+                Relationship = g.RelationshipCode,
+                Status = g.Status,
+                CanSeeOffers = g.CanSeeOffers,
+                CanSeeClaimStatus = g.CanSeeClaimStatus,
+                CanGetReminders = g.CanGetReminders,
+                InvitedAt = g.InvitedAt,
+                AcceptedAt = g.AcceptedAt,
+                RevokedAt = g.RevokedAt,
+            })
+            .ToListAsync(cancellationToken);
+
+    public async Task<Paged<AuditEntryDto>> GetHistoryAsync(Guid studentId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        // Deleted children are included: their history stays part of the student's. Each branch names its entity so
+        // SQL Server can seek the (EntityName, EntityId, OccurredAt) index.
+        var offerIds = _db.Offers.IgnoreQueryFilters().Where(o => o.StudentId == studentId).Select(o => o.Id);
+        var claimIds = _db.Claims.IgnoreQueryFilters().Where(c => c.StudentId == studentId).Select(c => c.Id);
+        var accessIds = _db.GuardianAccesses.IgnoreQueryFilters().Where(g => g.StudentId == studentId).Select(g => g.Id);
+        var preferenceIds = _db.StudentPreferences.IgnoreQueryFilters().Where(p => p.StudentId == studentId).Select(p => p.Id);
+        var answerIds = _db.ProfileAnswers.IgnoreQueryFilters().Where(a => a.StudentId == studentId).Select(a => a.Id);
+        var entryIds = _db.ProfileSectionEntries.IgnoreQueryFilters().Where(e => e.StudentId == studentId).Select(e => e.Id);
+
+        var rows = _db.AuditLogs.AsNoTracking().Where(a =>
+            (a.EntityName == nameof(Student) && a.EntityId == studentId) ||
+            (a.EntityName == nameof(Offer) && offerIds.Contains(a.EntityId)) ||
+            (a.EntityName == nameof(Claim) && claimIds.Contains(a.EntityId)) ||
+            (a.EntityName == nameof(GuardianAccess) && accessIds.Contains(a.EntityId)) ||
+            (a.EntityName == nameof(StudentPreference) && preferenceIds.Contains(a.EntityId)) ||
+            (a.EntityName == nameof(ProfileAnswer) && answerIds.Contains(a.EntityId)) ||
+            (a.EntityName == nameof(ProfileSectionEntry) && entryIds.Contains(a.EntityId)));
+
+        var total = await rows.CountAsync(cancellationToken);
+        var items = await rows
+            .OrderByDescending(a => a.OccurredAt)
+            .ThenByDescending(a => a.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(a => new AuditEntryDto(
+                a.Id, a.OccurredAt, a.ActorType, a.ActorId, a.Action, a.EntityName, a.EntityId,
+                a.FieldName, a.OldValue, a.NewValue, a.Reason, a.CorrelationId))
+            .ToListAsync(cancellationToken);
+        return new Paged<AuditEntryDto> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
 }

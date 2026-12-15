@@ -41,6 +41,10 @@ public static class DependencyInjection
         services.AddScoped<IWorkItemService, Services.WorkItems.WorkItemService>();
         services.AddScoped<ILinkingService, Services.Linking.LinkingService>();
         services.AddScoped<IStudentRecordService, Services.Students.StudentRecordService>();
+        services.AddScoped<IStudent360Service, Services.Students.Student360Service>();
+
+        // Reference data (C8).
+        services.AddScoped<IReferenceDataService, Services.Reference.ReferenceDataService>();
 
         return services;
     }

@@ -19,6 +19,9 @@ public interface IReferenceRepository
 
     Task<Guid?> FindTermIdAsync(string code, CancellationToken cancellationToken);
 
+    /// <summary>The term marked current, or null when none is.</summary>
+    Task<Guid?> FindCurrentTermIdAsync(CancellationToken cancellationToken);
+
     Task<Guid?> FindInstitutionIdAsync(string code, CancellationToken cancellationToken);
 
     /// <summary>Up to <paramref name="max"/> active students whose name contains, or whose SASID ends with, the query.</summary>

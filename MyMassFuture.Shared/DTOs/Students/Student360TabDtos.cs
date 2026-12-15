@@ -1,0 +1,94 @@
+using System.ComponentModel.DataAnnotations;
+using MyMassFuture.Shared.DTOs.Auth;
+using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.DTOs.Profiles;
+using MyMassFuture.Shared.Enums;
+
+namespace MyMassFuture.Shared.DTOs.Students;
+
+// The Student 360 tabs (DHE_CONSOLE_PLAN.md sections 8.2 and 8.3). DHE staff only.
+
+/// <summary>The contact fields staff may change through Edit contact, as they are now.</summary>
+public sealed record StudentContactDto(string? PreferredName, string? Email, string? MobilePhone, bool SmsOptIn, string PreferredLanguage);
+
+/// <summary><c>GET /api/console/students/{id}/profile</c> and the result of <c>PUT .../contact</c>.</summary>
+public sealed class StudentProfileTabDto
+{
+    /// <summary>The full SASID, staff only.</summary>
+    public string Sasid { get; init; } = string.Empty;
+
+    /// <summary>The student's resolved profile template, read-only, Hidden and DHE-only questions included; null when no template is published.</summary>
+    public ProfileFormDto? Form { get; init; }
+
+    /// <summary>The bound fields staff may change through Edit contact.</summary>
+    public IReadOnlyList<string> StaffEditableFields { get; init; } = [];
+
+    public StudentContactDto Contact { get; init; } = new(null, null, null, false, string.Empty);
+}
+
+/// <summary>A claim row: the Student 360 Claims tab and, later, the console Claims grid.</summary>
+public sealed record ConsoleClaimRowDto(
+    Guid Id,
+    string ClaimNumber,
+    StudentRef Student,
+    InstitutionRef Institution,
+    string? ProgramName,
+    ClaimStatus Status,
+    HousingInterest? HousingInterest,
+    DateTime? SubmittedAt,
+    DeliveryStatus? DeliveryStatus);
+
+/// <summary>One guardian access row on the Student 360 Guardians tab.</summary>
+public sealed class ConsoleGuardianAccessDto
+{
+    public Guid Id { get; init; }
+
+    /// <summary>Null until the invite is accepted.</summary>
+    public string? GuardianName { get; init; }
+    public string InviteEmail { get; init; } = string.Empty;
+
+    /// <summary>The relationship's label (lookup list Relationship).</summary>
+    public string Relationship { get; init; } = string.Empty;
+    public GuardianAccessStatus Status { get; init; }
+    public bool CanSeeOffers { get; init; }
+    public bool CanSeeClaimStatus { get; init; }
+    public bool CanGetReminders { get; init; }
+    public DateTime? InvitedAt { get; init; }
+    public DateTime? AcceptedAt { get; init; }
+    public DateTime? RevokedAt { get; init; }
+
+    /// <summary>The guardian's My details answers, read-only; null when there are none.</summary>
+    public ProfileFormDto? Details { get; init; }
+}
+
+/// <summary>
+/// <c>PUT /api/console/students/{id}/contact</c>: replaces the contact fields. Empty preferred name, email or mobile phone clears it.
+/// The language must be an active value of the Language list; the reason is kept in the audit log.
+/// </summary>
+public sealed class UpdateStudentContactRequest
+{
+    [MaxLength(StudentContactLimits.PreferredName)]
+    public string? PreferredName { get; set; }
+
+    [EmailAddress, MaxLength(AuthFieldLimits.Email)]
+    public string? Email { get; set; }
+
+    [MaxLength(AuthFieldLimits.Phone)]
+    [RegularExpression(AuthFieldLimits.PhonePattern, ErrorMessage = AuthFieldLimits.PhoneMessage)]
+    public string? MobilePhone { get; set; }
+
+    public bool SmsOptIn { get; set; }
+
+    [Required, MaxLength(StudentContactLimits.Language)]
+    public string PreferredLanguage { get; set; } = string.Empty;
+
+    [Required]
+    public string Reason { get; set; } = string.Empty;
+}
+
+/// <summary>Column limits of the student contact fields (StudentConfiguration).</summary>
+public static class StudentContactLimits
+{
+    public const int PreferredName = 60;
+    public const int Language = 5;
+}

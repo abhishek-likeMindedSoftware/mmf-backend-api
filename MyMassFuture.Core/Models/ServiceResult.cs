@@ -104,4 +104,23 @@ public class ServiceResult<T> : ServiceResult
 
     public static new ServiceResult<T> Conflict(string errorCode, string message) =>
         new() { Kind = ServiceResultKind.Conflict, ErrorCode = errorCode, Message = message };
+
+    /// <summary>The same failure as <paramref name="failure"/>, typed for this result (a failed check passed up).</summary>
+    public static ServiceResult<T> FailedFrom(ServiceResult failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        if (failure.Success)
+        {
+            throw new ArgumentException("Only a failed result can be passed up.", nameof(failure));
+        }
+
+        return new()
+        {
+            Kind = failure.Kind,
+            ErrorCode = failure.ErrorCode,
+            Message = failure.Message,
+            Errors = failure.Errors,
+            ErrorData = failure.ErrorData,
+        };
+    }
 }

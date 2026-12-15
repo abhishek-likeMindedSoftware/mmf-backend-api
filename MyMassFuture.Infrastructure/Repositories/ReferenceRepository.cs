@@ -56,6 +56,9 @@ public sealed class ReferenceRepository : IReferenceRepository
     public Task<Guid?> FindTermIdAsync(string code, CancellationToken cancellationToken) =>
         _db.Terms.AsNoTracking().Where(t => t.Code == code).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(cancellationToken);
 
+    public Task<Guid?> FindCurrentTermIdAsync(CancellationToken cancellationToken) =>
+        _db.Terms.AsNoTracking().Where(t => t.IsCurrent).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(cancellationToken);
+
     public Task<Guid?> FindInstitutionIdAsync(string code, CancellationToken cancellationToken) =>
         _db.Institutions.AsNoTracking().Where(i => i.Code == code).Select(i => (Guid?)i.Id).FirstOrDefaultAsync(cancellationToken);
 
