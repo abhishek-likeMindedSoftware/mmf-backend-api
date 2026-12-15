@@ -114,14 +114,10 @@ public sealed class DatabaseSeeder
         var needsBase = !await _db.Institutions.IgnoreQueryFilters().AnyAsync(cancellationToken);
         var needsOffers = needsBase || !await _db.OfferFiles.IgnoreQueryFilters().AnyAsync(cancellationToken);
         var needsWorkItems = needsBase || !await _db.WorkQueueItems.IgnoreQueryFilters().AnyAsync(cancellationToken);
-        if (!needsBase && !needsOffers && !needsWorkItems)
-        {
-            _logger.LogInformation("The database already holds the demo data, so the seed added nothing.");
-            return SeedOutcome.AlreadySeeded;
-        }
 
+        // Every run checks the password: the persona accounts always sign in with the current Seed:DemoPassword.
         var demoPassword = _settings.DemoPassword ?? string.Empty;
-        if (needsBase && (string.IsNullOrWhiteSpace(demoPassword) || !DemoPersonas.All.All(p => AccountRules.IsStrongPassword(demoPassword, p.Email))))
+        if (string.IsNullOrWhiteSpace(demoPassword) || !DemoPersonas.All.All(p => AccountRules.IsStrongPassword(demoPassword, p.Email)))
         {
             _logger.LogError("Seed:DemoPassword is missing or too weak (at least 10 characters with a letter and a digit). "
                 + "Set it in user secrets: dotnet user-secrets set \"Seed:DemoPassword\" \"<password>\" --project MyMassFuture.Api");
@@ -137,15 +133,22 @@ public sealed class DatabaseSeeder
         }
 
         _logger.LogInformation("Loading the demo data from {DataDirectory}.", dataDirectory);
+        var personasChanged = 0;
         var strategy = _db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async ct =>
         {
             // A retry starts again from nothing, with the same random seed.
             _db.ChangeTracker.Clear();
             await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+            personasChanged = 0;
             if (needsBase)
             {
                 await LoadAsync(dataDirectory, demoPassword, ct);
+            }
+            else
+            {
+                personasChanged = await new PersonaAccountSeed(_db, _passwordHasher, _logger, _clock.UtcNow).SyncAsync(demoPassword, ct);
+                await SaveAsync(ct);
             }
 
             if (needsOffers)
@@ -160,6 +163,19 @@ public sealed class DatabaseSeeder
 
             await transaction.CommitAsync(ct);
         }, cancellationToken);
+
+        if (!needsBase && !needsOffers && !needsWorkItems)
+        {
+            if (personasChanged == 0)
+            {
+                _logger.LogInformation("The database already holds the demo data and every persona account is ready, so the seed changed nothing.");
+                return SeedOutcome.AlreadySeeded;
+            }
+
+            _logger.LogInformation("The database already holds the demo data; {Count} persona accounts were created or given the current demo password.",
+                personasChanged);
+            return SeedOutcome.Seeded;
+        }
 
         _logger.LogInformation(
             "Demo data loaded: {Institutions} institutions, {Students} students, {Accounts} accounts, {OfferFiles} offer files, {Offers} offers, {WorkItems} work items.",

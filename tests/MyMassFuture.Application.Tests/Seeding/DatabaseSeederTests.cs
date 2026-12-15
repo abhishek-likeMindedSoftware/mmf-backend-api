@@ -169,6 +169,69 @@ public sealed class DatabaseSeederTests : IDisposable
     }
 
     [Fact]
+    public async Task Gives_every_persona_the_current_demo_password_on_a_seeded_database()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+        await using (var db = _db.NewContext())
+        {
+            var luis = await db.AppUsers.SingleAsync(u => u.Email == "luis.ortega@example.org");
+            luis.FailedLoginCount = 4;
+            luis.LockoutEndAt = _db.Clock.UtcNow.AddMinutes(10);
+            await db.SaveChangesAsync();
+        }
+
+        const string changed = "Another-demo-pass-9";
+        (await SeedAsync(SeedTestHost.Settings(demoPassword: changed))).Should().Be(SeedOutcome.Seeded);
+
+        await using var check = _db.NewContext();
+        var personaEmails = DemoPersonas.All.Select(p => p.Email).Distinct().ToList();
+        var personas = await check.AppUsers.Where(u => personaEmails.Contains(u.Email)).ToListAsync();
+        personas.Should().HaveCount(personaEmails.Count);
+        personas.Should().OnlyContain(u =>
+            SeedTestHost.Hasher.VerifyHashedPassword(u, u.PasswordHash, changed) != PasswordVerificationResult.Failed);
+        var repaired = personas.Single(u => u.Email == "luis.ortega@example.org");
+        repaired.FailedLoginCount.Should().Be(0);
+        repaired.LockoutEndAt.Should().BeNull();
+
+        // Nothing left to change: the next run with the same password is a no-op.
+        (await SeedAsync(SeedTestHost.Settings(demoPassword: changed))).Should().Be(SeedOutcome.AlreadySeeded);
+    }
+
+    [Fact]
+    public async Task Recreates_a_missing_console_persona_with_its_role()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+        await using (var db = _db.NewContext())
+        {
+            db.AppUsers.Remove(await db.AppUsers.SingleAsync(u => u.Email == "superadmin@example.org"));
+            await db.SaveChangesAsync();
+        }
+
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+
+        await using var check = _db.NewContext();
+        var superAdmin = await check.AppUsers.Include(u => u.UserRoles).ThenInclude(r => r.Role)
+            .SingleAsync(u => u.Email == "superadmin@example.org");
+        superAdmin.UserRoles.Select(r => r.Role.Name).Should().Equal(RoleConstants.SuperAdministrator);
+        superAdmin.IsActive.Should().BeTrue();
+        superAdmin.EmailVerifiedAt.Should().NotBeNull();
+        SeedTestHost.Hasher.VerifyHashedPassword(superAdmin, superAdmin.PasswordHash, SeedTestHost.DemoPassword)
+            .Should().NotBe(PasswordVerificationResult.Failed);
+    }
+
+    [Fact]
+    public async Task Refuses_a_weak_demo_password_on_a_seeded_database_and_changes_nothing()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+        (await SeedAsync(SeedTestHost.Settings(demoPassword: "Short-1"))).Should().Be(SeedOutcome.InvalidDemoPassword);
+
+        await using var check = _db.NewContext();
+        var erin = await check.AppUsers.SingleAsync(u => u.Email == "erin.walsh@example.org");
+        SeedTestHost.Hasher.VerifyHashedPassword(erin, erin.PasswordHash, SeedTestHost.DemoPassword)
+            .Should().NotBe(PasswordVerificationResult.Failed);
+    }
+
+    [Fact]
     public async Task Does_nothing_when_the_flag_is_off()
     {
         (await SeedAsync(SeedTestHost.Settings(enabled: false))).Should().Be(SeedOutcome.Disabled);
