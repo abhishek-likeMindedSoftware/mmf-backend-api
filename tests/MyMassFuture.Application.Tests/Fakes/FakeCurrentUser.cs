@@ -16,6 +16,7 @@ public sealed class FakeCurrentUser : ICurrentUser
     public Guid? SessionId { get; set; }
     public Guid? StudentId { get; set; }
     public Guid? GuardianId { get; set; }
+    public Guid? GuardianAccessId { get; set; }
     public Guid? InstitutionId { get; set; }
     public bool IsPreview { get; set; }
     public ActorType ActorType { get; set; } = ActorType.System;

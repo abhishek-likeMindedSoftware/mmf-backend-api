@@ -31,6 +31,10 @@ public class ProfileSection : BaseEntity
     public string? TranslationsJson { get; set; }
 
     public int SortOrder { get; set; }
+
+    /// <summary>Null for a global section. Set to the college whose own form uses this copy.</summary>
+    public Guid? OwnerInstitutionId { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public ICollection<ProfileSection> SubSections { get; set; } = [];

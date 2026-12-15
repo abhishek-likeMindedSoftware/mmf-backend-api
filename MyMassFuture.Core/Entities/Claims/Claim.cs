@@ -30,7 +30,27 @@ public class Claim : BaseEntity
     /// <summary>1 to 7. Step 5 is skipped when no claim question template applies.</summary>
     public int CurrentStep { get; set; } = 1;
 
+    /// <summary>True when the student chose "not sure yet" in step 2 (then <see cref="ProgramId"/> is null).</summary>
+    public bool ProgramUndecided { get; set; }
+
     public HousingInterest? HousingInterest { get; set; }
+
+    /// <summary>Step 3, only meaningful when housing interest is on campus.</summary>
+    public bool AccommodationFlag { get; set; }
+
+    public bool LlcInterest { get; set; }
+
+    /// <summary>Step 5: the full legal name the student typed as their signature.</summary>
+    public string? TypedName { get; set; }
+
+    /// <summary>Step 4: the contact details confirmed for this claim (also saved to the student's profile).</summary>
+    public string? ContactEmail { get; set; }
+    public string? ContactMobilePhone { get; set; }
+    public bool ContactSmsOptIn { get; set; }
+
+    /// <summary>The college's claim questions template and version this claim was started with. Frozen: a later publish does not change it.</summary>
+    public Guid? ClaimFormTemplateId { get; set; }
+    public int? ClaimFormVersion { get; set; }
     public DateTime? ConfirmedProfileAt { get; set; }
     public DateTime? ConfirmedContactAt { get; set; }
     public DateTime? ConfirmedClaimQuestionsAt { get; set; }

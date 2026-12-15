@@ -21,6 +21,7 @@ internal sealed class ProfileQuestionConfiguration : IEntityTypeConfiguration<Pr
         builder.Property(e => e.TranslationsJson).IsJson();
 
         builder.HasOne(e => e.BoundFieldPolicy).WithOne().HasForeignKey<ProfileQuestion>(e => e.BoundFieldPolicyId);
+        builder.HasOne<Institution>().WithMany().HasForeignKey(e => e.OwnerInstitutionId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(e => e.QuestionKey).IsUnique();
         builder.HasIndex(e => e.BoundFieldPolicyId).IsUnique().HasFilter("[BoundFieldPolicyId] IS NOT NULL");
@@ -38,6 +39,7 @@ internal sealed class ProfileSectionConfiguration : IEntityTypeConfiguration<Pro
         builder.Property(e => e.TranslationsJson).IsJson();
 
         builder.HasOne(e => e.ParentSection).WithMany(s => s.SubSections).HasForeignKey(e => e.ParentSectionId);
+        builder.HasOne<Institution>().WithMany().HasForeignKey(e => e.OwnerInstitutionId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(e => e.SectionKey).IsUnique();
     }
 }

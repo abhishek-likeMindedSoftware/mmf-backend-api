@@ -17,6 +17,15 @@ public sealed class ProfileRepository : IProfileRepository
         _db = db;
     }
 
+    public Task<Institution?> FindInstitutionAsync(Guid institutionId, CancellationToken cancellationToken) =>
+        _db.Institutions.AsNoTracking().FirstOrDefaultAsync(i => i.Id == institutionId, cancellationToken);
+
+    public async Task<IReadOnlyList<Institution>> GetParticipatingInstitutionsAsync(Guid? onlyInstitutionId, CancellationToken cancellationToken) =>
+        await _db.Institutions.AsNoTracking()
+            .Where(i => i.IsActive && i.IsParticipating && (onlyInstitutionId == null || i.Id == onlyInstitutionId))
+            .OrderBy(i => i.Name)
+            .ToListAsync(cancellationToken);
+
     public async Task<ProfileCatalog> LoadCatalogAsync(bool forUpdate, CancellationToken cancellationToken)
     {
         IQueryable<T> Source<T>(DbSet<T> set) where T : class => forUpdate ? set : set.AsNoTracking();

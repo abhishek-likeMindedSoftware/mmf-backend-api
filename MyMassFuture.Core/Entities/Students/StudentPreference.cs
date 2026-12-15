@@ -16,6 +16,9 @@ public class StudentPreference : BaseEntity
     /// <summary>Many-to-many through the join table <c>StudentInterestAreas</c>.</summary>
     public ICollection<InterestArea> InterestAreas { get; set; } = [];
 
+    /// <summary>The regions the student would like to study in: <see cref="Region"/> names, comma separated.</summary>
+    public string? RegionsCsv { get; set; }
+
     public HousingInterest HousingInterest { get; set; } = HousingInterest.Undecided;
 
     /// <summary>0 to 3.</summary>

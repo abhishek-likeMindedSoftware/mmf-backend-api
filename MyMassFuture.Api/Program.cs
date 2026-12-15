@@ -41,6 +41,9 @@ public class Program
         // -------------------- Layers --------------------
         builder.Services.AddApplication();
         builder.Services.AddInfrastructure();
+        // The live message channel: the app's notifier replaces the do-nothing one the Application layer registers.
+        builder.Services.AddSignalR();
+        builder.Services.AddSingleton<MyMassFuture.Application.Interfaces.Services.IMessageNotifier, MyMassFuture.Api.Hubs.SignalRMessageNotifier>();
 
         // -------------------- Security --------------------
         builder.Services.AddMmfAuthentication(builder.Configuration);
@@ -83,6 +86,7 @@ public class Program
         app.UseRateLimiter();
 
         app.MapControllers();
+        app.MapHub<MyMassFuture.Api.Hubs.MessagesHub>(MyMassFuture.Api.Hubs.MessagesHub.Path);
         app.MapMmfHealthChecks();
         if (app.Environment.IsSwaggerEnabled())
         {

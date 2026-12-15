@@ -30,6 +30,9 @@ public class Institution : BaseEntity
     public string? AdmissionsPhone { get; set; }
     public string? Overview { get; set; }
 
+    /// <summary>The college's campus photo (an address the portal can load); null until DHE adds one, and the portal then draws a campus picture instead.</summary>
+    public string? ImageUrl { get; set; }
+
     /// <summary>Bullets, one per line.</summary>
     public string? Highlights { get; set; }
 

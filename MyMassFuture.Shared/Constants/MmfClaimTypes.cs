@@ -17,6 +17,9 @@ public static class MmfClaimTypes
     public const string InstitutionId = "institution_id";
     public const string Scope = "scope";
 
+    /// <summary>The guardian invitation (<c>GuardianAccess.Id</c>) a family session was opened with.</summary>
+    public const string AccessId = "access_id";
+
     /// <summary>The staff user behind a preview ("View as student") token.</summary>
     public const string Actor = "act";
 }
@@ -26,6 +29,9 @@ public static class AppNames
 {
     public const string Portal = "portal";
     public const string Console = "console";
+
+    /// <summary>A guardian who opened a secure link: no account, one student, read-only plus consent (E21).</summary>
+    public const string Family = "family";
 }
 
 /// <summary>Values of the <c>scope</c> claim.</summary>

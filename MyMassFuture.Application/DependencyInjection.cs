@@ -39,9 +39,29 @@ public static class DependencyInjection
         services.AddScoped<Services.WorkItems.WorkItemFactory>();
         services.AddScoped<IOfferFileService, Services.OfferFiles.OfferFileService>();
         services.AddScoped<IWorkItemService, Services.WorkItems.WorkItemService>();
+        services.AddScoped<IPublicService, Services.Public.PublicService>();
+        services.AddScoped<IOfferService, Services.Offers.OfferService>();
+        services.AddScoped<IClaimService, Services.Claims.ClaimService>();
+        services.AddScoped<IClaimCollegeFormService, Services.Claims.ClaimCollegeFormService>();
+        services.AddScoped<IConsoleClaimService, Services.Claims.ConsoleClaimService>();
+        services.AddScoped<IGuardianAccessService, Services.Family.GuardianAccessService>();
+        services.AddScoped<IFamilyService, Services.Family.FamilyService>();
+        services.AddScoped<IClaimFormService, Services.ClaimForms.ClaimFormService>();
         services.AddScoped<ILinkingService, Services.Linking.LinkingService>();
         services.AddScoped<IStudentRecordService, Services.Students.StudentRecordService>();
         services.AddScoped<IStudent360Service, Services.Students.Student360Service>();
+
+        // The student's own records: home, checklist, documents, messages, notifications and profile.
+        services.AddScoped<IPortalHomeService, Services.Records.PortalHomeService>();
+        services.AddScoped<ITaskService, Services.Records.TaskService>();
+        services.AddScoped<IDocumentService, Services.Records.DocumentService>();
+        services.AddScoped<IMessageService, Services.Records.MessageService>();
+        services.AddScoped<IConsoleMessageService, Services.Records.ConsoleMessageService>();
+        services.AddScoped<IConsoleDocumentService, Services.Records.ConsoleDocumentService>();
+        services.TryAddSingleton<IMessageNotifier, NullMessageNotifier>();
+        services.AddScoped<INotificationService, Services.Records.NotificationService>();
+        services.AddScoped<IProfileService, Services.Records.ProfileService>();
+        services.AddScoped<IProfileFormService, Services.Records.ProfileFormService>();
 
         // Reference data (C8).
         services.AddScoped<IReferenceDataService, Services.Reference.ReferenceDataService>();

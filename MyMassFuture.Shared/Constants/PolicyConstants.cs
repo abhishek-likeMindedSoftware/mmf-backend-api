@@ -38,6 +38,9 @@ public static class PolicyConstants
     /// <summary>InstitutionUser with <c>institution_id</c> present.</summary>
     public const string InstitutionUser = "InstitutionUser";
 
+    /// <summary>A guardian with a family session from a secure link (E21): the family cookie scheme only.</summary>
+    public const string FamilyGuest = "FamilyGuest";
+
     /// <summary>Staff or InstitutionUser (deliveries, document requests).</summary>
     public const string DeliveryReader = "DeliveryReader";
 }

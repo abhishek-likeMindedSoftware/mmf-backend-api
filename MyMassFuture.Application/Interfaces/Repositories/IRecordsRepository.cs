@@ -1,0 +1,103 @@
+using MyMassFuture.Core.Entities;
+using MyMassFuture.Shared.Enums;
+
+namespace MyMassFuture.Application.Interfaces.Repositories;
+
+/// <summary>
+/// The student's own records: checklist tasks, documents and their requests, message threads, notifications, the activity
+/// list, profile corrections and the option lists. Every method that takes a student id only ever returns that student's rows.
+/// </summary>
+public interface IRecordsRepository
+{
+    // ---------- the student ----------
+
+    /// <summary>The student with preferences and interest areas, tracked (the profile and onboarding services change it).</summary>
+    Task<Student?> FindStudentAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>Offers that are not expired, with college and cost, newest first.</summary>
+    Task<List<Offer>> GetLiveOffersAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The last claim the student withdrew, or null.</summary>
+    Task<Claim?> GetLastWithdrawnClaimAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The claim that was submitted and not withdrawn (Submitted, Delivered or Acknowledged), or null.</summary>
+    Task<Claim?> GetSubmittedClaimAsync(Guid studentId, CancellationToken cancellationToken);
+
+    // ---------- tasks ----------
+
+    Task<List<TaskTemplate>> GetTaskTemplatesAsync(CancellationToken cancellationToken);
+    Task<List<StudentTask>> GetTasksAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<StudentTask?> FindTaskAsync(Guid studentId, Guid taskId, CancellationToken cancellationToken);
+    void AddTask(StudentTask task);
+    void RemoveTask(StudentTask task);
+
+    // ---------- documents ----------
+
+    Task<List<StudentDocument>> GetDocumentsAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<StudentDocument?> FindDocumentAsync(Guid studentId, Guid documentId, CancellationToken cancellationToken);
+    Task<List<DocumentRequest>> GetDocumentRequestsAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<DocumentRequest?> FindDocumentRequestAsync(Guid studentId, Guid requestId, CancellationToken cancellationToken);
+    void AddDocument(StudentDocument document);
+
+    /// <summary>Every document request staff may see (all, or one college's), newest first, with the student and the uploads.</summary>
+    Task<List<DocumentRequest>> GetDocumentRequestsForStaffAsync(Guid? institutionScope, CancellationToken cancellationToken);
+    Task<DocumentRequest?> FindDocumentRequestForStaffAsync(Guid requestId, Guid? institutionScope, CancellationToken cancellationToken);
+    Task<Student?> FindStudentBySasidAsync(string sasid, CancellationToken cancellationToken);
+    Task<bool> HasOfferAtAsync(Guid studentId, Guid institutionId, CancellationToken cancellationToken);
+    Task<Institution?> FindInstitutionAsync(Guid institutionId, CancellationToken cancellationToken);
+    void AddDocumentRequest(DocumentRequest request);
+
+    /// <summary>The newest file the student uploaded for a request, or null.</summary>
+    Task<StudentDocument?> GetLatestUploadAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>The newest uploaded file name for each of these requests (requests with no upload are left out).</summary>
+    Task<Dictionary<Guid, string>> GetLatestUploadNamesAsync(IReadOnlyCollection<Guid> requestIds, CancellationToken cancellationToken);
+
+    // ---------- threads ----------
+
+    Task<List<MessageThread>> GetThreadsAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<MessageThread?> FindThreadAsync(Guid studentId, Guid threadId, CancellationToken cancellationToken);
+    void AddThread(MessageThread thread);
+
+    /// <summary>Every conversation staff may see (all of them, or one college's), newest first, with the student and messages.</summary>
+    Task<List<MessageThread>> GetThreadsForStaffAsync(Guid? institutionScope, CancellationToken cancellationToken);
+    Task<MessageThread?> FindThreadForStaffAsync(Guid threadId, Guid? institutionScope, CancellationToken cancellationToken);
+    void AddMessage(Message message);
+    Task<Institution?> FindInstitutionBySlugAsync(string slug, CancellationToken cancellationToken);
+    Task<Offer?> FindOfferBySlugAsync(Guid studentId, string slug, CancellationToken cancellationToken);
+
+    // ---------- notifications ----------
+
+    Task<(List<Notification> Items, int Total)> GetNotificationsAsync(Guid studentId, int page, int pageSize, CancellationToken cancellationToken);
+    Task<Notification?> FindNotificationAsync(Guid studentId, Guid notificationId, CancellationToken cancellationToken);
+    Task<List<Notification>> GetUnreadNotificationsAsync(Guid studentId, CancellationToken cancellationToken);
+    void AddNotification(Notification notification);
+    Task<List<NotificationPreference>> GetNotificationPreferencesAsync(Guid studentId, CancellationToken cancellationToken);
+    void AddNotificationPreference(NotificationPreference preference);
+
+    // ---------- activity ----------
+
+    /// <summary>A page of the student's events, newest first; <paramref name="types"/> null means every type.</summary>
+    Task<(List<ClaimEvent> Items, int Total)> GetEventsAsync(Guid studentId, IReadOnlyCollection<ClaimEventType>? types, int page, int pageSize, CancellationToken cancellationToken);
+    void AddEvent(ClaimEvent claimEvent);
+
+    // ---------- counts for the menu badges ----------
+
+    Task<int> CountOpenTasksAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<int> CountDocumentsToActOnAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<int> CountUnreadMessagesAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<int> CountUnreadNotificationsAsync(Guid studentId, CancellationToken cancellationToken);
+
+    // ---------- profile ----------
+
+    Task<List<ProfileChangeRequest>> GetOpenCorrectionsAsync(Guid studentId, CancellationToken cancellationToken);
+    void AddCorrection(ProfileChangeRequest request);
+    Task<List<LookupValue>> GetLookupValuesAsync(string category, CancellationToken cancellationToken);
+    Task<List<InterestArea>> GetInterestAreasAsync(CancellationToken cancellationToken);
+
+    /// <summary>The student's profile submission for a template version (not a claim's), or null.</summary>
+    Task<ProfileSubmission?> FindProfileSubmissionAsync(Guid studentId, Guid templateId, CancellationToken cancellationToken);
+    void AddProfileSubmission(ProfileSubmission submission);
+    void AddProfileAnswer(ProfileAnswer answer);
+    void RemoveProfileAnswer(ProfileAnswer answer);
+}

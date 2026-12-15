@@ -27,6 +27,10 @@ internal sealed class StudentTaskConfiguration : IEntityTypeConfiguration<Studen
         builder.HasOne(e => e.TaskTemplate).WithMany().HasForeignKey(e => e.TaskTemplateId);
         builder.HasOne(e => e.Institution).WithMany().HasForeignKey(e => e.InstitutionId);
         builder.HasOne(e => e.DocumentRequest).WithMany().HasForeignKey(e => e.DocumentRequestId);
+
+        // A student has one task per template, and one per document request, however many requests ask at the same moment.
+        builder.HasIndex(e => new { e.StudentId, e.TaskTemplateId }).IsUnique().HasFilter("[DocumentRequestId] IS NULL AND [IsDeleted] = 0");
+        builder.HasIndex(e => e.DocumentRequestId).IsUnique().HasFilter("[DocumentRequestId] IS NOT NULL AND [IsDeleted] = 0");
     }
 }
 

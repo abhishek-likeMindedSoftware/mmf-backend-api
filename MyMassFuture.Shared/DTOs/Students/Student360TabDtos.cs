@@ -57,9 +57,21 @@ public sealed class ConsoleGuardianAccessDto
     public DateTime? AcceptedAt { get; init; }
     public DateTime? RevokedAt { get; init; }
 
+    /// <summary>When the secure link stops working; a lapsed link needs a new one from the student.</summary>
+    public DateTime? ExpiresAt { get; init; }
+
+    /// <summary>The last time the guardian opened the link; null until the first time.</summary>
+    public DateTime? LastOpenedAt { get; init; }
+
+    /// <summary>The consent the student asked this guardian for, newest first: which claim, and what they answered.</summary>
+    public IReadOnlyList<ConsoleConsentRequestDto> ConsentRequests { get; init; } = [];
+
     /// <summary>The guardian's My details answers, read-only; null when there are none.</summary>
     public ProfileFormDto? Details { get; init; }
 }
+
+/// <summary>One consent request on the Guardians tab (E22).</summary>
+public sealed record ConsoleConsentRequestDto(string ClaimNumber, ConsentRequestStatus Status, DateTime RequestedAt, DateTime? RespondedAt, string? TypedName);
 
 /// <summary>
 /// <c>PUT /api/console/students/{id}/contact</c>: replaces the contact fields. Empty preferred name, email or mobile phone clears it.

@@ -31,4 +31,7 @@ public class GuardianAccess : BaseEntity
     public DateTime? ExpiresAt { get; set; }
     public DateTime? AcceptedAt { get; set; }
     public DateTime? RevokedAt { get; set; }
+
+    /// <summary>The last time the guardian opened the secure link (null until the first time).</summary>
+    public DateTime? LastOpenedAt { get; set; }
 }

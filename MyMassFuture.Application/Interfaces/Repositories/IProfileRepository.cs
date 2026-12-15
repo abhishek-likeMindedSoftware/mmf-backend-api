@@ -10,6 +10,12 @@ public interface IProfileRepository
     /// <summary>The whole catalog; tracked when <paramref name="forUpdate"/> so the service can change it.</summary>
     Task<ProfileCatalog> LoadCatalogAsync(bool forUpdate, CancellationToken cancellationToken);
 
+    /// <summary>A college by id (name and code for the claim-form pages). Not tracked.</summary>
+    Task<Institution?> FindInstitutionAsync(Guid institutionId, CancellationToken cancellationToken);
+
+    /// <summary>Participating colleges, by name (just one when <paramref name="onlyInstitutionId"/> is set). Not tracked.</summary>
+    Task<IReadOnlyList<Institution>> GetParticipatingInstitutionsAsync(Guid? onlyInstitutionId, CancellationToken cancellationToken);
+
     void AddTemplate(ProfileTemplate template);
 
     void AddSection(ProfileSection section);

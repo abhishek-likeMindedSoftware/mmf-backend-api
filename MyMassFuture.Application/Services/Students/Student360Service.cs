@@ -211,6 +211,9 @@ public sealed class Student360Service : IStudent360Service
         InvitedAt = row.InvitedAt,
         AcceptedAt = row.AcceptedAt,
         RevokedAt = row.RevokedAt,
+        ExpiresAt = row.ExpiresAt,
+        LastOpenedAt = row.LastOpenedAt,
+        ConsentRequests = row.ConsentRequests,
         Details = row.Details,
     };
 

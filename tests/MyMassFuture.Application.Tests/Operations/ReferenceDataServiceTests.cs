@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Tests.Fakes;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;

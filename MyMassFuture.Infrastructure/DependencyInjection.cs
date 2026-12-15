@@ -56,6 +56,11 @@ public static class DependencyInjection
         services.AddScoped<IOfferFileRepository, OfferFileRepository>();
         services.AddScoped<IWorkItemRepository, WorkItemRepository>();
         services.AddScoped<ILinkingRepository, LinkingRepository>();
+        services.AddScoped<IPublicRepository, PublicRepository>();
+        services.AddScoped<IOfferRepository, OfferRepository>();
+        services.AddScoped<IClaimRepository, ClaimRepository>();
+        services.AddScoped<IGuardianRepository, GuardianRepository>();
+        services.AddScoped<IRecordsRepository, RecordsRepository>();
         services.TryAddSingleton<IGridQueryExecutor, EfGridQueryExecutor>();
 
         // Uploaded originals: a local folder until Azure Blob Storage comes with production hosting.

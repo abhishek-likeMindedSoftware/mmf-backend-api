@@ -1,0 +1,40 @@
+using MyMassFuture.Core.Entities;
+
+namespace MyMassFuture.Application.Interfaces.Repositories;
+
+/// <summary>Loads and adds the rows behind "My offers", explore and the cost planner. Saving is the service's job (<c>IUnitOfWork</c>).</summary>
+public interface IOfferRepository
+{
+    Task<Term?> GetCurrentTermAsync(CancellationToken cancellationToken);
+
+    /// <summary>The student's offers that are not superseded or withdrawn, with college, program, costs and aid. Not tracked.</summary>
+    Task<IReadOnlyList<Offer>> GetStudentOffersAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>Saved flag, note and view times per offer id. Not tracked.</summary>
+    Task<IReadOnlyDictionary<Guid, OfferStudentAction>> GetActionsAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>Tracked, so the service can change it.</summary>
+    Task<OfferStudentAction?> FindActionAsync(Guid studentId, Guid offerId, CancellationToken cancellationToken);
+
+    void AddAction(OfferStudentAction action);
+
+    /// <summary>The student's Submitted, Delivered or Acknowledged claim, if any.</summary>
+    Task<Claim?> GetActiveClaimAsync(Guid studentId, CancellationToken cancellationToken);
+
+    Task<Student?> GetStudentAsync(Guid studentId, CancellationToken cancellationToken);
+
+    Task<StudentPreference?> GetPreferenceAsync(Guid studentId, CancellationToken cancellationToken);
+
+    Task<bool> HasViewEventSinceAsync(Guid studentId, Guid offerId, DateTime sinceUtc, CancellationToken cancellationToken);
+
+    void AddEvent(ClaimEvent claimEvent);
+
+    void AddThread(MessageThread thread);
+
+    /// <summary>Participating colleges with their programs. Not tracked.</summary>
+    Task<IReadOnlyList<Institution>> GetInstitutionsAsync(CancellationToken cancellationToken);
+
+    Task<AffordabilityPlan?> FindPlanAsync(Guid studentId, Guid offerId, CancellationToken cancellationToken);
+
+    void AddPlan(AffordabilityPlan plan);
+}

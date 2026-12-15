@@ -1,0 +1,269 @@
+using System.Net.Mail;
+using Microsoft.Extensions.Options;
+using MyMassFuture.Application.Common;
+using MyMassFuture.Application.Interfaces.Repositories;
+using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Core.Entities;
+using MyMassFuture.Core.Models;
+using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs;
+using MyMassFuture.Shared.DTOs.Family;
+using MyMassFuture.Shared.Enums;
+
+namespace MyMassFuture.Application.Services.Family;
+
+/// <inheritdoc cref="IGuardianAccessService"/>
+public sealed class GuardianAccessService : IGuardianAccessService
+{
+    private readonly IGuardianRepository _guardians;
+    private readonly IClaimRepository _claims;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ICurrentUser _currentUser;
+    private readonly IClock _clock;
+    private readonly AppLinkSettings _links;
+
+    public GuardianAccessService(
+        IGuardianRepository guardians, IClaimRepository claims, IUnitOfWork unitOfWork, ICurrentUser currentUser, IClock clock, IOptions<AppLinkSettings> links)
+    {
+        _guardians = guardians;
+        _claims = claims;
+        _unitOfWork = unitOfWork;
+        _currentUser = currentUser;
+        _clock = clock;
+        _links = links.Value;
+    }
+
+    /// <summary>The page the guardian lands on; the token in it is the only secret.</summary>
+    internal static string LinkFor(AppLinkSettings links, string token) => $"{links.PortalUrl.TrimEnd('/')}/family/open/{token}";
+
+    internal static string Name(Guardian? guardian, string fallback) =>
+        guardian is null ? fallback : $"{guardian.FirstName} {guardian.LastName}".Trim();
+
+    public async Task<ServiceResult<IReadOnlyList<GuardianAccessDto>>> ListAsync(CancellationToken cancellationToken)
+    {
+        if (_currentUser.StudentId is not { } studentId) return ServiceResult<IReadOnlyList<GuardianAccessDto>>.Forbidden();
+        var list = await _guardians.ListAsync(studentId, cancellationToken);
+        return ServiceResult<IReadOnlyList<GuardianAccessDto>>.Ok(list.Select(a => ToDto(a, null)).ToList());
+    }
+
+    public async Task<ServiceResult<GuardianAccessDto>> InviteAsync(InviteGuardianRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (ReadOnly() is { } blocked) return ServiceResult<GuardianAccessDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        if (_currentUser.StudentId is not { } studentId) return ServiceResult<GuardianAccessDto>.Forbidden();
+
+        var errors = new Dictionary<string, string[]>();
+        var first = request.FirstName?.Trim() ?? string.Empty;
+        var last = request.LastName?.Trim() ?? string.Empty;
+        var email = request.InviteEmail?.Trim() ?? string.Empty;
+        if (first.Length is 0 or > 60) errors["firstName"] = ["Enter their first name."];
+        if (last.Length is 0 or > 60) errors["lastName"] = ["Enter their last name."];
+        if (!IsEmail(email)) errors["inviteEmail"] = ["Enter a valid email address."];
+        if (string.IsNullOrWhiteSpace(request.RelationshipCode) || request.RelationshipCode.Length > 40) errors["relationshipCode"] = ["Choose how they are related to you."];
+        if (errors.Count > 0) return ServiceResult<GuardianAccessDto>.ValidationFailed(errors, "Check the fields marked below.");
+        if (await _guardians.HasLiveInviteAsync(studentId, email, cancellationToken))
+        {
+            return ServiceResult<GuardianAccessDto>.Conflict(ErrorCodes.GuardianInviteExists, "You already invited this email address. Use Resend to get a new link.");
+        }
+
+        var settings = await _claims.GetSettingsAsync(cancellationToken);
+        var now = _clock.UtcNow;
+        var token = SecureToken.Create();
+        var guardian = new Guardian { FirstName = first, LastName = last, Email = email };
+        var access = new GuardianAccess
+        {
+            StudentId = studentId, Guardian = guardian, InviteEmail = email, RelationshipCode = request.RelationshipCode.Trim(),
+            Status = GuardianAccessStatus.Invited,
+            CanSeeOffers = request.CanSeeOffers, CanSeeClaimStatus = request.CanSeeClaimStatus, CanGetReminders = request.CanGetReminders,
+            InviteTokenHash = SecureToken.Hash(token), InvitedAt = now, ExpiresAt = now.AddDays(settings.InviteExpiryDays),
+        };
+        _guardians.AddGuardian(guardian);
+        _guardians.AddAccess(access);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, LinkFor(_links, token)));
+    }
+
+    public async Task<ServiceResult<GuardianAccessDto>> UpdateAsync(Guid id, UpdateGuardianPermissionsRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (ReadOnly() is { } blocked) return ServiceResult<GuardianAccessDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        var access = await FindAsync(id, cancellationToken);
+        if (access is null) return NotFound();
+        if (access.Status == GuardianAccessStatus.Revoked) return ServiceResult<GuardianAccessDto>.Conflict(ErrorCodes.GuardianNotAvailable, "This person no longer has access.");
+
+        access.CanSeeOffers = request.CanSeeOffers;
+        access.CanSeeClaimStatus = request.CanSeeClaimStatus;
+        access.CanGetReminders = request.CanGetReminders;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, null));
+    }
+
+    public async Task<ServiceResult<GuardianAccessDto>> ResendAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (ReadOnly() is { } blocked) return ServiceResult<GuardianAccessDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        var access = await FindAsync(id, cancellationToken);
+        if (access is null) return NotFound();
+        if (access.Status == GuardianAccessStatus.Revoked) return ServiceResult<GuardianAccessDto>.Conflict(ErrorCodes.GuardianNotAvailable, "This person no longer has access. Invite them again.");
+
+        var settings = await _claims.GetSettingsAsync(cancellationToken);
+        var token = SecureToken.Create();
+        access.InviteTokenHash = SecureToken.Hash(token);
+        access.InvitedAt = _clock.UtcNow;
+        access.ExpiresAt = _clock.UtcNow.AddDays(settings.InviteExpiryDays);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, LinkFor(_links, token)));
+    }
+
+    public async Task<ServiceResult<GuardianAccessDto>> RevokeAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (ReadOnly() is { } blocked) return ServiceResult<GuardianAccessDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        var access = await FindAsync(id, cancellationToken);
+        if (access is null) return NotFound();
+        if (access.Status != GuardianAccessStatus.Revoked)
+        {
+            access.Status = GuardianAccessStatus.Revoked;
+            access.RevokedAt = _clock.UtcNow;
+
+            // Any question waiting on this person is closed with the access.
+            foreach (var claim in await OpenClaimIdsAsync(access.StudentId, cancellationToken))
+            {
+                var open = await _guardians.FindRequestAsync(claim, access.Id, cancellationToken);
+                if (open is { Status: ConsentRequestStatus.Requested }) open.Status = ConsentRequestStatus.Cancelled;
+            }
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, null));
+    }
+
+    // ---------- consent requests (E22) ----------
+
+    public async Task<ServiceResult<ConsentRequestDto>> AskConsentAsync(string claimNumber, AskConsentRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (ReadOnly() is { } blocked) return ServiceResult<ConsentRequestDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        if (_currentUser.StudentId is not { } studentId) return ServiceResult<ConsentRequestDto>.Forbidden();
+
+        var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
+        if (claim is null) return ServiceResult<ConsentRequestDto>.NotFound("We could not find that claim.");
+        if (claim.Status != ClaimStatus.Draft) return ServiceResult<ConsentRequestDto>.Invalid(ErrorCodes.ClaimNotDraft, "This claim was already submitted, so it does not need consent.");
+
+        var settings = await _claims.GetSettingsAsync(cancellationToken);
+        var student = await _claims.FindStudentAsync(studentId, cancellationToken);
+        if (student is null || !settings.GuardianConsentRequiredUnder18 || !StudentAge.IsUnder18(student.DateOfBirth, _clock.EasternToday))
+        {
+            return ServiceResult<ConsentRequestDto>.Invalid(ErrorCodes.ConsentNotRequired, "You do not need a parent or guardian to consent.");
+        }
+
+        if (claim.Consents.Any(c => c.GrantedBy == ConsentParty.Guardian))
+        {
+            return ServiceResult<ConsentRequestDto>.Conflict(ErrorCodes.ConsentAlreadyGiven, "A parent or guardian already gave consent for this claim.");
+        }
+
+        var access = await FindAsync(request.GuardianAccessId, cancellationToken);
+        if (access is null) return ServiceResult<ConsentRequestDto>.NotFound("We could not find that person.");
+        if (access.Status == GuardianAccessStatus.Revoked || access.GuardianId is null)
+        {
+            return ServiceResult<ConsentRequestDto>.Conflict(ErrorCodes.GuardianNotAvailable, "This person no longer has access. Invite them again.");
+        }
+
+        var template = await _guardians.GetPublishedConsentAsync(ConsentCodes.GuardianConsent, cancellationToken);
+        if (template is null) return ServiceResult<ConsentRequestDto>.NotFound("The consent wording is not set up yet.");
+
+        var now = _clock.UtcNow;
+        var token = SecureToken.Create();
+        var expires = now.AddDays(settings.InviteExpiryDays);
+        var existing = await _guardians.FindRequestAsync(claim.Id, access.Id, cancellationToken);
+        ConsentRequest consent;
+        if (existing is { Status: ConsentRequestStatus.Requested })
+        {
+            // Asking again renews the link; the old one stops working.
+            consent = existing;
+            consent.TokenHash = SecureToken.Hash(token);
+            consent.RequestedAt = now;
+            consent.ExpiresAt = expires;
+        }
+        else
+        {
+            consent = new ConsentRequest
+            {
+                ClaimId = claim.Id, GuardianAccessId = access.Id, ConsentTemplateId = template.Id, TemplateVersion = template.Version,
+                Status = ConsentRequestStatus.Requested, TokenHash = SecureToken.Hash(token), RequestedAt = now, ExpiresAt = expires,
+            };
+            _guardians.AddRequest(consent);
+        }
+
+        // The family session passes the access check, so the access outlives the request.
+        if (access.ExpiresAt is null || access.ExpiresAt < expires) access.ExpiresAt = expires;
+        _guardians.AddNotification(new Notification
+        {
+            StudentId = studentId, Type = NotificationType.Claim, Channel = NotificationChannel.InApp,
+            Title = "You asked for consent", Body = $"We asked {Name(access.Guardian, access.InviteEmail)} to give consent for claim {claim.ClaimNumber}.",
+            LinkUrl = $"/portal/claim/{claim.ClaimNumber}/review", Status = NotificationStatus.Sent, SentAt = now,
+        });
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        consent.GuardianAccess = access;
+        return ServiceResult<ConsentRequestDto>.Ok(ToRequestDto(consent, claim.ClaimNumber, LinkFor(_links, token)));
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<ConsentRequestDto>>> ListConsentRequestsAsync(string claimNumber, CancellationToken cancellationToken)
+    {
+        if (_currentUser.StudentId is not { } studentId) return ServiceResult<IReadOnlyList<ConsentRequestDto>>.Forbidden();
+        var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
+        if (claim is null) return ServiceResult<IReadOnlyList<ConsentRequestDto>>.NotFound("We could not find that claim.");
+        var requests = await _guardians.ListRequestsForClaimAsync(claim.Id, cancellationToken);
+        return ServiceResult<IReadOnlyList<ConsentRequestDto>>.Ok(requests.Select(r => ToRequestDto(r, claim.ClaimNumber, null)).ToList());
+    }
+
+    public async Task<ServiceResult<ConsentRequestDto>> CancelConsentRequestAsync(string claimNumber, Guid requestId, CancellationToken cancellationToken)
+    {
+        if (ReadOnly() is { } blocked) return ServiceResult<ConsentRequestDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        if (_currentUser.StudentId is not { } studentId) return ServiceResult<ConsentRequestDto>.Forbidden();
+        var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
+        if (claim is null) return ServiceResult<ConsentRequestDto>.NotFound("We could not find that claim.");
+        var requests = await _guardians.ListRequestsForClaimAsync(claim.Id, cancellationToken);
+        var request = requests.FirstOrDefault(r => r.Id == requestId);
+        if (request is null) return ServiceResult<ConsentRequestDto>.NotFound("We could not find that request.");
+        if (request.Status != ConsentRequestStatus.Requested) return ServiceResult<ConsentRequestDto>.Conflict(ErrorCodes.ConsentClosed, "That request is already closed.");
+
+        request.Status = ConsentRequestStatus.Cancelled;
+        request.RespondedAt = _clock.UtcNow;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ServiceResult<ConsentRequestDto>.Ok(ToRequestDto(request, claim.ClaimNumber, null));
+    }
+
+    // ---------- helpers ----------
+
+    private Task<GuardianAccess?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        _currentUser.StudentId is { } studentId ? _guardians.FindForStudentAsync(studentId, id, cancellationToken) : Task.FromResult<GuardianAccess?>(null);
+
+    private async Task<List<Guid>> OpenClaimIdsAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        var current = await _claims.GetCurrentAsync(studentId, cancellationToken);
+        return current is null ? [] : [current.Id];
+    }
+
+    private (string Message, string ErrorCode)? ReadOnly() =>
+        _currentUser.IsPreview ? ("Preview is read only.", ErrorCodes.PreviewReadOnly) : null;
+
+    private static ServiceResult<GuardianAccessDto> NotFound() => ServiceResult<GuardianAccessDto>.NotFound("We could not find that person.");
+
+    private static bool IsEmail(string value) =>
+        value.Length is > 3 and <= 150 && MailAddress.TryCreate(value, out var address) && address.Address == value && value.Contains('.', StringComparison.Ordinal);
+
+    /// <summary>A link that ran out reads as Expired; the stored status is left alone.</summary>
+    internal GuardianAccessStatus Shown(GuardianAccess access) =>
+        access.Status is GuardianAccessStatus.Invited or GuardianAccessStatus.Active && access.ExpiresAt is { } expires && expires < _clock.UtcNow
+            ? GuardianAccessStatus.Expired
+            : access.Status;
+
+    private GuardianAccessDto ToDto(GuardianAccess a, string? link) => new(
+        a.Id, a.InviteEmail, a.Guardian is null ? null : Name(a.Guardian, a.InviteEmail), a.RelationshipCode, Shown(a),
+        a.CanSeeOffers, a.CanSeeClaimStatus, a.CanGetReminders, a.InvitedAt, a.ExpiresAt, a.LastOpenedAt, link);
+
+    private ConsentRequestDto ToRequestDto(ConsentRequest r, string claimNumber, string? link) => new(
+        r.Id, claimNumber, r.GuardianAccessId, Name(r.GuardianAccess?.Guardian, r.GuardianAccess?.InviteEmail ?? string.Empty),
+        r.Status == ConsentRequestStatus.Requested && r.ExpiresAt < _clock.UtcNow ? ConsentRequestStatus.Expired : r.Status,
+        r.RequestedAt, r.ExpiresAt, r.RespondedAt, link);
+}

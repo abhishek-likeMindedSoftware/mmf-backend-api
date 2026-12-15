@@ -114,6 +114,10 @@ public sealed class DatabaseSeeder
         var needsBase = !await _db.Institutions.IgnoreQueryFilters().AnyAsync(cancellationToken);
         var needsOffers = needsBase || !await _db.OfferFiles.IgnoreQueryFilters().AnyAsync(cancellationToken);
         var needsWorkItems = needsBase || !await _db.WorkQueueItems.IgnoreQueryFilters().AnyAsync(cancellationToken);
+        var needsProfiles = needsBase || await InstitutionProfileSeed.IsNeededAsync(_db, cancellationToken);
+        var needsClaimForm = needsBase || await ClaimFormSeed.IsNeededAsync(_db, cancellationToken);
+        var needsImages = needsBase || await InstitutionImageSeed.IsNeededAsync(_db, cancellationToken);
+        var needsRecords = needsBase || needsOffers || await RecordsSeed.IsNeededAsync(_db, cancellationToken);
 
         // Every run checks the password: the persona accounts always sign in with the current Seed:DemoPassword.
         var demoPassword = _settings.DemoPassword ?? string.Empty;
@@ -151,6 +155,24 @@ public sealed class DatabaseSeeder
                 await SaveAsync(ct);
             }
 
+            if (needsProfiles)
+            {
+                await InstitutionProfileSeed.AddAsync(_db, ct);
+                await SaveAsync(ct);
+            }
+
+            if (needsImages)
+            {
+                await InstitutionImageSeed.AddAsync(_db, ct);
+                await SaveAsync(ct);
+            }
+
+            if (needsClaimForm)
+            {
+                await ClaimFormSeed.AddAsync(_db, _clock.UtcNow, ct);
+                await SaveAsync(ct);
+            }
+
             if (needsOffers)
             {
                 await new OfferSeed(_db, _auditContext, _storage, SaveAsync, dataDirectory, _clock.UtcNow).AddAsync(ct);
@@ -161,10 +183,15 @@ public sealed class DatabaseSeeder
                 await new WorkItemSeed(_db, _clock.EasternToday).AddAsync(SaveAsync, ct);
             }
 
+            if (needsRecords)
+            {
+                await RecordsSeed.AddAsync(_db, _clock.UtcNow, ct);
+            }
+
             await transaction.CommitAsync(ct);
         }, cancellationToken);
 
-        if (!needsBase && !needsOffers && !needsWorkItems)
+        if (!needsBase && !needsOffers && !needsWorkItems && !needsProfiles && !needsClaimForm && !needsImages && !needsRecords)
         {
             if (personasChanged == 0)
             {

@@ -25,13 +25,46 @@ public static class AuthExtensions
         AddValidatedSettings<EmailSettings>(services, configuration, EmailSettings.SectionName);
         services.AddOptions<DemoSettings>().Bind(configuration.GetSection(DemoSettings.SectionName));
 
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer()
+            .AddJwtBearer(FamilyAuth.Scheme, _ => { });
+
+        // The family scheme is the same signed token read from its own HttpOnly cookie, so the bearer scheme (students, staff)
+        // never sees it and a family session cannot reach /portal or /console (E21).
+        services.AddOptions<JwtBearerOptions>(FamilyAuth.Scheme)
+            .Configure<IOptions<JwtSettings>>((options, jwtOptions) =>
+            {
+                Configure(options, jwtOptions.Value);
+                options.Events.OnMessageReceived = context =>
+                {
+                    context.Token = context.Request.Cookies.TryGetValue(FamilyAuth.CookieName, out var cookie) ? cookie : null;
+                    return Task.CompletedTask;
+                };
+            });
 
         // Configured from IOptions so the key is read when the app starts, not while services are registered.
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<IOptions<JwtSettings>>((options, jwtOptions) =>
             {
-                var jwt = jwtOptions.Value;
+                Configure(options, jwtOptions.Value);
+                // A browser cannot set a header on a WebSocket, so the live message channel carries the access token in the query string.
+                options.Events.OnMessageReceived = context =>
+                {
+                    if (context.Request.Path.StartsWithSegments(Hubs.MessagesHub.Path, StringComparison.OrdinalIgnoreCase)
+                        && context.Request.Query.TryGetValue("access_token", out var token))
+                    {
+                        context.Token = token;
+                    }
+
+                    return Task.CompletedTask;
+                };
+            });
+
+        return services;
+    }
+
+    private static void Configure(JwtBearerOptions options, JwtSettings jwt)
+    {
 
                 // Keep "sub", "role" and the other short claim names as they are.
                 options.MapInboundClaims = false;
@@ -64,9 +97,6 @@ public static class AuthExtensions
                     OnForbidden = context => ApiResponses.WriteAsync(context.Response, HttpStatusCode.Forbidden,
                         "You do not have access to this page.", ErrorCodes.Forbidden),
                 };
-            });
-
-        return services;
     }
 
     private static void AddValidatedSettings<TSettings>(IServiceCollection services, IConfiguration configuration, string sectionName)
@@ -100,6 +130,13 @@ public static class AuthExtensions
             .AddPolicy(PolicyConstants.Guardian, p => p
                 .RequireRole(RoleConstants.Guardian)
                 .RequireClaim(MmfClaimTypes.App, AppNames.Portal))
+            .AddPolicy(PolicyConstants.FamilyGuest, p => p
+                .AddAuthenticationSchemes(FamilyAuth.Scheme)
+                .RequireRole(RoleConstants.Guardian)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Family)
+                .RequireClaim(MmfClaimTypes.AccessId)
+                .RequireClaim(MmfClaimTypes.StudentId)
+                .RequireClaim(MmfClaimTypes.GuardianId))
             .AddPolicy(PolicyConstants.ConsoleUser, p => p
                 .RequireRole(RoleConstants.ConsoleRoles)
                 .RequireClaim(MmfClaimTypes.App, AppNames.Console))

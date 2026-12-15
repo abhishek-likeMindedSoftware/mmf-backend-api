@@ -43,6 +43,8 @@ public sealed class CurrentUser : ICurrentUser
 
     public Guid? GuardianId => GuidClaim(MmfClaimTypes.GuardianId);
 
+    public Guid? GuardianAccessId => GuidClaim(MmfClaimTypes.AccessId);
+
     public Guid? InstitutionId => GuidClaim(MmfClaimTypes.InstitutionId);
 
     public bool IsPreview => string.Equals(Claim(MmfClaimTypes.Scope), TokenScopes.Preview, StringComparison.Ordinal);

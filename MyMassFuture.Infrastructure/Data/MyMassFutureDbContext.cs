@@ -94,6 +94,7 @@ public class MyMassFutureDbContext : DbContext
     public DbSet<Claim> Claims => Set<Claim>();
     public DbSet<ClaimAcknowledgment> ClaimAcknowledgments => Set<ClaimAcknowledgment>();
     public DbSet<ClaimConsent> ClaimConsents => Set<ClaimConsent>();
+    public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<ClaimEvent> ClaimEvents => Set<ClaimEvent>();
 
     // 6. Delivery to institutions
@@ -165,10 +166,15 @@ public class MyMassFutureDbContext : DbContext
         {
             // Work item numbers (WQ-1042). SQLite (the service tests) has no sequences; WorkItemRepository counts there instead.
             modelBuilder.HasSequence<int>(WorkItemNumberSequence).StartsAt(WorkItemNumberStart);
+            // Claim numbers (DA-2027-000123): never reused, even when a draft is discarded.
+            modelBuilder.HasSequence<int>(ClaimNumberSequence).StartsAt(1);
         }
 
         ApplyModelConventions(modelBuilder);
     }
+
+    /// <summary>The SQL Server sequence behind <c>Claim.ClaimNumber</c>.</summary>
+    public const string ClaimNumberSequence = "ClaimNumbers";
 
     /// <summary>The SQL Server sequence behind <c>WorkQueueItem.Number</c>.</summary>
     public const string WorkItemNumberSequence = "WorkItemNumbers";

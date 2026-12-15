@@ -80,6 +80,7 @@ internal sealed class StudentPreferenceConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.Priority1Code).HasMaxLength(40);
         builder.Property(e => e.Priority2Code).HasMaxLength(40);
         builder.Property(e => e.Priority3Code).HasMaxLength(40);
+        builder.Property(e => e.RegionsCsv).HasMaxLength(120);
 
         builder.HasOne(e => e.Student).WithOne(s => s.Preference).HasForeignKey<StudentPreference>(e => e.StudentId);
         builder.HasIndex(e => e.StudentId).IsUnique();

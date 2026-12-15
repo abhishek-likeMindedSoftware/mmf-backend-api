@@ -75,6 +75,10 @@ internal sealed class ClaimConfiguration : IEntityTypeConfiguration<Claim>
         builder.Property(e => e.CommunicationLanguage).HasMaxLength(5);
         builder.Property(e => e.WithdrawReasonCode).HasMaxLength(40);
         builder.Property(e => e.WithdrawnBy).HasMaxLength(100);
+        builder.Property(e => e.TypedName).HasMaxLength(200);
+        builder.Property(e => e.ContactEmail).HasMaxLength(254);
+        builder.Property(e => e.ContactMobilePhone).HasMaxLength(20);
+        builder.HasOne<ProfileTemplate>().WithMany().HasForeignKey(e => e.ClaimFormTemplateId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(e => e.Student).WithMany().HasForeignKey(e => e.StudentId);
         builder.HasOne(e => e.Offer).WithMany().HasForeignKey(e => e.OfferId);
@@ -170,5 +174,27 @@ internal sealed class DeliveryAttemptConfiguration : IEntityTypeConfiguration<De
         builder.Property(e => e.ResendReason).HasMaxLength(500);
         builder.HasOne(e => e.Delivery).WithMany(d => d.Attempts).HasForeignKey(e => e.DeliveryId);
         builder.HasIndex(e => new { e.DeliveryId, e.AttemptNumber }).IsUnique();
+    }
+}
+
+internal sealed class ConsentRequestConfiguration : IEntityTypeConfiguration<ConsentRequest>
+{
+    public void Configure(EntityTypeBuilder<ConsentRequest> builder)
+    {
+        builder.Property(e => e.TokenHash).HasMaxLength(100);
+        builder.Property(e => e.TypedName).HasMaxLength(120);
+        builder.Property(e => e.IpAddress).HasMaxLength(64);
+        builder.Property(e => e.UserAgent).HasMaxLength(300);
+
+        builder.HasOne(e => e.Claim).WithMany().HasForeignKey(e => e.ClaimId);
+        builder.HasOne(e => e.GuardianAccess).WithMany().HasForeignKey(e => e.GuardianAccessId);
+        builder.HasOne(e => e.ConsentTemplate).WithMany().HasForeignKey(e => e.ConsentTemplateId);
+
+        builder.HasIndex(e => e.TokenHash).IsUnique();
+
+        // One open request per claim and guardian.
+        builder.HasIndex(e => new { e.ClaimId, e.GuardianAccessId })
+            .IsUnique()
+            .HasFilter($"[IsDeleted] = 0 AND [Status] = {Sql(ConsentRequestStatus.Requested)}");
     }
 }

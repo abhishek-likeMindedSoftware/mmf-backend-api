@@ -84,9 +84,8 @@ public sealed class WorkItemRepository : IWorkItemRepository
     {
         if (_db.Database.IsSqlServer())
         {
-            var next = await _db.Database
-                .SqlQueryRaw<int>(NextNumberSql)
-                .SingleAsync(cancellationToken);
+            // ToListAsync, not SingleAsync: SQL Server cannot wrap NEXT VALUE FOR in the sub-select SingleAsync adds.
+            var next = (await _db.Database.SqlQueryRaw<int>(NextNumberSql).ToListAsync(cancellationToken)).Single();
             return Format(next);
         }
 

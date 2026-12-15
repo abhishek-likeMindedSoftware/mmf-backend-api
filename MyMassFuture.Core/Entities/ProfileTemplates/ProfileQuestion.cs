@@ -38,5 +38,8 @@ public class ProfileQuestion : BaseEntity
     /// <summary>JSON: label, help text and placeholder per language (es, zh, ar, ru).</summary>
     public string? TranslationsJson { get; set; }
 
+    /// <summary>Null for a global question (shared by every college, never edited by a college). Set to the college that copied it.</summary>
+    public Guid? OwnerInstitutionId { get; set; }
+
     public bool IsActive { get; set; } = true;
 }

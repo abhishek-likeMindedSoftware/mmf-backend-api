@@ -30,6 +30,9 @@ public enum HousingInterest { OnCampus, Commute, Undecided }
 
 public enum GuardianAccessStatus { Invited, Active, Revoked, Expired }
 
+/// <summary>A guardian consent request for one claim.</summary>
+public enum ConsentRequestStatus { Requested, Granted, Declined, Expired, Cancelled }
+
 public enum ChangeRequestStatus { Submitted, InReview, Approved, Rejected }
 
 // ---------- 4. Offers and 5. claims ----------
@@ -58,6 +61,8 @@ public enum ClaimEventType
     SelectionChanged,
     ProfileUpdated,
     DocumentUploaded,
+    GuardianConsented,
+    GuardianDeclined,
 }
 
 /// <summary>Who performed an action.</summary>

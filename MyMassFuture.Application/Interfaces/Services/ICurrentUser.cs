@@ -25,6 +25,9 @@ public interface ICurrentUser
 
     Guid? StudentId { get; }
     Guid? GuardianId { get; }
+
+    /// <summary>The guardian invitation behind a family session (<c>access_id</c>); null for everyone else.</summary>
+    Guid? GuardianAccessId { get; }
     Guid? InstitutionId { get; }
 
     /// <summary>True for a staff "View as student" token. Such a caller may only read.</summary>

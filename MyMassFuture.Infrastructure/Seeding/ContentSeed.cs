@@ -242,6 +242,9 @@ internal static class ContentSeed
 
     // ---------------------------------------------------------------- Task templates (03-business-rules.md section 7)
 
+    /// <summary>The template every document request's checklist task hangs on; the task takes the request's own title and due date.</summary>
+    public const string DocumentRequestTaskCode = "DOCUMENT_REQUEST";
+
     private static IEnumerable<TaskTemplate> TaskTemplates()
     {
         TaskTemplate[] templates =
@@ -257,6 +260,8 @@ internal static class ContentSeed
                 DueRule.DaysBeforeTermStart, 30),
             Task("APPLY_HOUSING", "Apply for housing at {{institution}}", "Follow the college's steps to apply for a room on campus.", TaskStage.GetReady, TaskCondition.HousingOnCampus),
             Task("FAFSA_MASFA", "Complete the FAFSA or MASFA", "These forms are how colleges decide on financial aid.", TaskStage.GetReady, TaskCondition.Always),
+            Task(DocumentRequestTaskCode, "Send the document you were asked for", "A college or DHE asked you for a document.", TaskStage.AfterClaim, TaskCondition.OpenDocumentRequest,
+                DueRule.None, null, CompletionMode.System),
             Task("ORIENTATION", "Sign up for orientation at {{institution}}", "Orientation helps you get ready for your first semester.", TaskStage.GetReady, TaskCondition.ClaimSubmitted,
                 DueRule.DaysBeforeTermStart, 14),
         ];

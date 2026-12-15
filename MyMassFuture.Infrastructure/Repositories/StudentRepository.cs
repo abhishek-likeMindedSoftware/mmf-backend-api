@@ -192,6 +192,13 @@ public sealed class StudentRepository : IStudentRepository
                 InvitedAt = g.InvitedAt,
                 AcceptedAt = g.AcceptedAt,
                 RevokedAt = g.RevokedAt,
+                ExpiresAt = g.ExpiresAt,
+                LastOpenedAt = g.LastOpenedAt,
+                ConsentRequests = _db.ConsentRequests
+                    .Where(r => r.GuardianAccessId == g.Id)
+                    .OrderByDescending(r => r.RequestedAt)
+                    .Select(r => new ConsoleConsentRequestDto(r.Claim.ClaimNumber, r.Status, r.RequestedAt, r.RespondedAt, r.TypedName))
+                    .ToList(),
             })
             .ToListAsync(cancellationToken);
 

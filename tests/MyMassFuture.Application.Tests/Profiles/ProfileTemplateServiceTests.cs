@@ -31,7 +31,7 @@ public sealed class ProfileTemplateServiceTests : IAsyncLifetime
 
         result.Success.Should().BeTrue();
         result.Data!.Items.Select(t => (t.Code, t.Version)).Should().BeEquivalentTo(
-            [("student_profile", 1), ("student_profile", 2), ("guardian_details", 1), ("umass_lowell_claim", 1)]);
+            [("student_profile", 1), ("student_profile", 2), ("guardian_details", 1), ("umass_lowell_claim", 1), ("claim_questions", 1)]);
         var published = result.Data.Items.Single(t => t.Code == "student_profile" && t.Version == 1);
         published.SectionCount.Should().Be(5, "the four placed sections and the siblings sub-section count, as in the mock");
         published.PublishedBy.Should().Be("erin.walsh@example.org");

@@ -40,9 +40,9 @@ public sealed class DatabaseSeederTests : IDisposable
         (await db.LookupValues.Select(l => l.Category).Distinct().CountAsync()).Should().Be(10);
 
         // Profile templates (B7a, plus the B7b question types): the same configuration as the console mock.
-        (await db.ProfileQuestions.CountAsync()).Should().Be(30);
-        (await db.ProfileSections.CountAsync()).Should().Be(9);
-        (await db.ProfileTemplates.CountAsync(t => t.Status == PublishStatus.Published)).Should().Be(3);
+        (await db.ProfileQuestions.CountAsync()).Should().Be(34);
+        (await db.ProfileSections.CountAsync()).Should().Be(10);
+        (await db.ProfileTemplates.CountAsync(t => t.Status == PublishStatus.Published)).Should().Be(4);
         (await db.ProfileTemplates.CountAsync(t => t.Status == PublishStatus.Draft)).Should().Be(1);
         (await db.ProfileAnswers.CountAsync()).Should().Be(9);
 

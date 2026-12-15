@@ -13,6 +13,7 @@ internal sealed class InstitutionConfiguration : IEntityTypeConfiguration<Instit
         builder.Property(e => e.Code).HasMaxLength(20);
         builder.Property(e => e.Name).HasMaxLength(150);
         builder.Property(e => e.ShortName).HasMaxLength(60);
+        builder.Property(e => e.ImageUrl).HasMaxLength(300);
         builder.Property(e => e.Slug).HasMaxLength(80);
         builder.Property(e => e.City).HasMaxLength(80);
         builder.Property(e => e.Latitude).HasPrecision(9, 6);
