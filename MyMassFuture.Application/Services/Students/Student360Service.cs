@@ -6,6 +6,7 @@ using MyMassFuture.Application.Models.Profiles;
 using MyMassFuture.Application.Services.Grid;
 using MyMassFuture.Application.Services.OfferFiles;
 using MyMassFuture.Application.Services.Profiles;
+using MyMassFuture.Application.Services.Records;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
@@ -13,6 +14,7 @@ using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Shared.DTOs.Grid;
 using MyMassFuture.Shared.DTOs.OfferFiles;
 using MyMassFuture.Shared.DTOs.Profiles;
+using MyMassFuture.Shared.DTOs.Records;
 using MyMassFuture.Shared.DTOs.Students;
 using MyMassFuture.Shared.Enums;
 
@@ -36,6 +38,7 @@ public sealed class Student360Service : IStudent360Service
     private readonly IOfferFileRepository _offers;
     private readonly IProfileRepository _profiles;
     private readonly IReferenceRepository _reference;
+    private readonly IRecordsRepository _records;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IAuditContext _auditContext;
@@ -47,6 +50,7 @@ public sealed class Student360Service : IStudent360Service
         IOfferFileRepository offers,
         IProfileRepository profiles,
         IReferenceRepository reference,
+        IRecordsRepository records,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
         IAuditContext auditContext,
@@ -57,6 +61,7 @@ public sealed class Student360Service : IStudent360Service
         _offers = offers;
         _profiles = profiles;
         _reference = reference;
+        _records = records;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _auditContext = auditContext;
@@ -117,6 +122,35 @@ public sealed class Student360Service : IStudent360Service
             .Select(r => labels.TryGetValue(r.Relationship, out var label) ? Relabel(r, label) : r)
             .ToList();
         return ServiceResult<IReadOnlyList<ConsoleGuardianAccessDto>>.Ok(labelled);
+    }
+
+    public async Task<ServiceResult<StudentTasksDocumentsTabDto>> GetTasksDocumentsAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        if (!await VisibleAsync(studentId, cancellationToken))
+        {
+            return ServiceResult<StudentTasksDocumentsTabDto>.NotFound();
+        }
+
+        var today = _clock.EasternToday;
+        var tasks = await _records.GetTasksAsync(studentId, cancellationToken);
+        var documents = await _records.GetDocumentsAsync(studentId, cancellationToken);
+        var requests = await _records.GetDocumentRequestRowsAsync(studentId, cancellationToken);
+        var canReview = ConsoleCaller.IsStaffOperator(_currentUser);
+        return ServiceResult<StudentTasksDocumentsTabDto>.Ok(new StudentTasksDocumentsTabDto(
+            TaskService.Sort(tasks).Select(t => TaskService.ToDto(t, today)).ToList(),
+            documents.Select(d => RecordMapper.Document(d, d.DocumentRequest?.Status == DocumentRequestStatus.Accepted)).ToList(),
+            requests.Select(r => ConsoleDocumentService.ToDto(r, canReview)).ToList()));
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<ConsoleThreadDto>>> GetMessagesAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        if (!await VisibleAsync(studentId, cancellationToken))
+        {
+            return ServiceResult<IReadOnlyList<ConsoleThreadDto>>.NotFound();
+        }
+
+        var threads = await _records.GetThreadsForStaffAsync(institutionScope: null, studentId, cancellationToken);
+        return ServiceResult<IReadOnlyList<ConsoleThreadDto>>.Ok(threads.Select(ConsoleMessageService.Full).ToList());
     }
 
     public async Task<ServiceResult<Paged<AuditEntryDto>>> GetHistoryAsync(Guid studentId, int page, CancellationToken cancellationToken) =>

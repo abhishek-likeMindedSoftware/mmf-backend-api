@@ -87,7 +87,7 @@ public class ModelTests
             }
         }
 
-        jsonColumns.Should().Be(10, "02-data-model.md has ten JSON columns");
+        jsonColumns.Should().Be(11, "02-data-model.md has eleven JSON columns");
     }
 
     [Fact]

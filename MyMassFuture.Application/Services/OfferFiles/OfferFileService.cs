@@ -1,8 +1,11 @@
+using System.Globalization;
 using System.Text;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Application.Models.DataSources;
 using MyMassFuture.Application.Models.OfferFiles;
+using MyMassFuture.Application.Services.DataSources;
 using MyMassFuture.Application.Services.Grid;
 using MyMassFuture.Application.Services.WorkItems;
 using MyMassFuture.Core.Entities;
@@ -37,6 +40,7 @@ public sealed class OfferFileService : IOfferFileService
     private const string SystemActor = "System";
 
     private readonly IOfferFileRepository _files;
+    private readonly IDataSourceRepository _sources;
     private readonly IReferenceRepository _reference;
     private readonly IWorkItemRepository _workItems;
     private readonly WorkItemFactory _workItemFactory;
@@ -48,6 +52,7 @@ public sealed class OfferFileService : IOfferFileService
 
     public OfferFileService(
         IOfferFileRepository files,
+        IDataSourceRepository sources,
         IReferenceRepository reference,
         IWorkItemRepository workItems,
         WorkItemFactory workItemFactory,
@@ -58,6 +63,7 @@ public sealed class OfferFileService : IOfferFileService
         IGridService grid)
     {
         _files = files;
+        _sources = sources;
         _reference = reference;
         _workItems = workItems;
         _workItemFactory = workItemFactory;
@@ -111,7 +117,7 @@ public sealed class OfferFileService : IOfferFileService
 
         // Read at most one byte past the limit, so a stream longer than its declared length is still refused.
         using var buffer = new MemoryStream();
-        await CopyLimitedAsync(upload.Content, buffer, OfferFileLayout.MaxBytes + 1, cancellationToken);
+        await StreamLimits.CopyLimitedAsync(upload.Content, buffer, OfferFileLayout.MaxBytes + 1, cancellationToken);
         if (buffer.Length > OfferFileLayout.MaxBytes)
         {
             return ServiceResult<OfferFileRowDto>.Invalid(OfferFileErrorCodes.TooLarge, $"The file is larger than {OfferFileLayout.MaxBytes / (1024 * 1024)} MB.");
@@ -127,10 +133,12 @@ public sealed class OfferFileService : IOfferFileService
             return ServiceResult<OfferFileRowDto>.Invalid(OfferFileErrorCodes.NotCsv, "The file is not a readable CSV file.");
         }
 
-        if (lines.Count == 0 || !OfferFileLayout.HeaderMatches(lines[0].Select(h => h.Trim()).ToList()))
+        // The headings come from the offer file source's field mappings (the layout itself when it has none).
+        var (_, mapping) = await OfferFileSourceAsync(cancellationToken);
+        if (lines.Count == 0 || !mapping.HeaderMatches(lines[0].Select(h => h.Trim()).ToList()))
         {
             return ServiceResult<OfferFileRowDto>.Invalid(
-                OfferFileErrorCodes.HeaderMismatch, $"The header row must have these columns: {string.Join(", ", OfferFileLayout.Columns)}.");
+                OfferFileErrorCodes.HeaderMismatch, $"The header row must have these columns: {string.Join(", ", mapping.SourceFields)}.");
         }
 
         if (lines.Count == 1)
@@ -161,7 +169,7 @@ public sealed class OfferFileService : IOfferFileService
                 values[header[c]] = c < lines[i].Count ? lines[i][c] : string.Empty;
             }
 
-            records.Add(OfferFileValidator.NewRecord(file.Id, i, values));
+            records.Add(OfferFileValidator.NewRecord(file.Id, i, mapping.ToLayout(values)));
         }
 
         file.TotalRows = records.Count;
@@ -256,7 +264,8 @@ public sealed class OfferFileService : IOfferFileService
         var termCode = await _files.GetTermCodeAsync(file.TermId, cancellationToken) ?? string.Empty;
         var lookups = await _files.GetLookupsAsync(termCode, cancellationToken);
         var fileRecords = await _files.GetRecordsAsync(file.Id, cancellationToken);
-        OfferFileValidator.FixRecord(file, record, fileRecords, request.RawData ?? new Dictionary<string, string>(), lookups);
+        var (_, mapping) = await OfferFileSourceAsync(cancellationToken);
+        OfferFileValidator.FixRecord(file, record, fileRecords, request.RawData ?? new Dictionary<string, string>(), lookups, mapping.RequiredColumns);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var row = await _files.GetRecordRowAsync(record.Id, cancellationToken);
@@ -376,9 +385,35 @@ public sealed class OfferFileService : IOfferFileService
         var termCode = await _files.GetTermCodeAsync(file.TermId, cancellationToken) ?? string.Empty;
         var lookups = await _files.GetLookupsAsync(termCode, cancellationToken);
         var records = await _files.GetRecordsAsync(file.Id, cancellationToken);
-        OfferFileValidator.ValidateFile(file, records, lookups, onlyFailed, _clock.UtcNow);
+        var (source, mapping) = await OfferFileSourceAsync(cancellationToken);
+        var started = _clock.UtcNow;
+        OfferFileValidator.ValidateFile(file, records, lookups, onlyFailed, started, mapping.RequiredColumns);
+
+        // Each validation is a run of the offer file source, saved with the rows.
+        if (source is not null)
+        {
+            var run = new DataSourceRun { DataSourceId = source.Id, StartedAt = started, TriggeredByUserName = _currentUser.UserName ?? _currentUser.ActorId };
+            var outcome = new DataSourceRunOutcome(
+                file.TotalRows, file.ValidRows, file.ErrorRows + file.DuplicateRows,
+                RunSummary(file.FileName, file.Version, file.ValidRows, file.ErrorRows, file.DuplicateRows));
+            DataSourceService.Close(source, run, outcome, _clock.UtcNow);
+            _sources.AddRun(run);
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await DetailAsync(file.Id, cancellationToken);
+    }
+
+    /// <summary>The message of an offer file run (validation, reprocess, and the seed's history).</summary>
+    public static string RunSummary(string fileName, int version, int valid, int errors, int duplicates) =>
+        string.Create(CultureInfo.InvariantCulture, $"{fileName} (version {version}): {valid} valid, {errors} with errors, {duplicates} duplicates.");
+
+    /// <summary>The offer file data source (tracked, null when there is none) and how its mappings read an upload.</summary>
+    private async Task<(DataSource? Source, OfferFileMapping Mapping)> OfferFileSourceAsync(CancellationToken cancellationToken)
+    {
+        var source = await _sources.FindOfferFileSourceAsync(cancellationToken);
+        var mapping = source is null ? OfferFileMapping.Default : OfferFileMapping.FromSaved(await _sources.GetMappingsAsync(source.Id, cancellationToken));
+        return (source, mapping);
     }
 
     private async Task<ServiceResult<OfferFileDetailDto>> DetailAsync(Guid id, CancellationToken cancellationToken)
@@ -463,17 +498,5 @@ public sealed class OfferFileService : IOfferFileService
     {
         var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
         return encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-    }
-
-    private static async Task CopyLimitedAsync(Stream source, Stream destination, long limit, CancellationToken cancellationToken)
-    {
-        var chunk = new byte[81920];
-        long total = 0;
-        int read;
-        while (total < limit && (read = await source.ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, limit - total)), cancellationToken)) > 0)
-        {
-            await destination.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
-            total += read;
-        }
     }
 }

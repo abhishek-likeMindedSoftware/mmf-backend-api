@@ -39,7 +39,7 @@ public sealed class ConsoleLookupService : IConsoleLookupService
         return ServiceResult<ConsoleLookupsDto>.Ok(new ConsoleLookupsDto(
             institutions,
             terms,
-            categories.Select(c => new ChoiceCategoryDto(c.Code, LookupCategories.DisplayName(c.Code),
+            categories.Select(c => new ChoiceCategoryDto(c.Code, c.Name,
                 c.Choices.Select(v => new ChoiceDto(v.Code, v.Label)).ToList())).ToList(),
             assignable));
     }

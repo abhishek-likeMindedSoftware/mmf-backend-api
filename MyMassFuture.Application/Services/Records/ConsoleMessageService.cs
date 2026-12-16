@@ -19,9 +19,12 @@ public sealed class ConsoleMessageService : IConsoleMessageService
     private readonly IMessageNotifier _notifier;
     private readonly ICurrentUser _currentUser;
     private readonly IClock _clock;
+    private readonly IStudentEmails _emails;
 
-    public ConsoleMessageService(IRecordsRepository records, IUnitOfWork unitOfWork, IMessageNotifier notifier, ICurrentUser currentUser, IClock clock)
+    public ConsoleMessageService(IRecordsRepository records, IUnitOfWork unitOfWork, IMessageNotifier notifier, ICurrentUser currentUser, IClock clock,
+        IStudentEmails emails)
     {
+        _emails = emails;
         _records = records;
         _unitOfWork = unitOfWork;
         _notifier = notifier;
@@ -32,7 +35,7 @@ public sealed class ConsoleMessageService : IConsoleMessageService
     public async Task<ServiceResult<IReadOnlyList<ConsoleThreadRowDto>>> ListAsync(CancellationToken cancellationToken)
     {
         if (!Allowed()) return ServiceResult<IReadOnlyList<ConsoleThreadRowDto>>.Forbidden();
-        var threads = await _records.GetThreadsForStaffAsync(ConsoleCaller.InstitutionScope(_currentUser), cancellationToken);
+        var threads = await _records.GetThreadsForStaffAsync(ConsoleCaller.InstitutionScope(_currentUser), studentId: null, cancellationToken);
         return ServiceResult<IReadOnlyList<ConsoleThreadRowDto>>.Ok(threads.Select(Row).ToList());
     }
 
@@ -81,6 +84,7 @@ public sealed class ConsoleMessageService : IConsoleMessageService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         if (!thread.Messages.Contains(message)) thread.Messages.Add(message);
         await _notifier.StudentAsync(thread.StudentId, thread.Id, cancellationToken);
+        await _emails.NotifyAsync(thread.StudentId, NotificationType.Message, EmailTemplateCodes.NewMessage, $"/portal/messages/{thread.Id}", cancellationToken);
         return ServiceResult<ConsoleThreadDto>.Ok(Full(thread));
     }
 
@@ -113,7 +117,7 @@ public sealed class ConsoleMessageService : IConsoleMessageService
             t.LastMessageAt, Unread(t), last.Length <= PreviewLength ? last : last[..PreviewLength] + "…");
     }
 
-    private static ConsoleThreadDto Full(MessageThread t) => new(
+    internal static ConsoleThreadDto Full(MessageThread t) => new(
         t.Id, t.Subject, t.StudentId, $"{t.Student.FirstName} {t.Student.LastName}", SasidLast4(t.Student), RecordMapper.WithLabel(t.Institution), t.Category, t.Status,
         t.LastMessageAt, Unread(t),
         t.Messages.OrderBy(m => m.SentAt).Select(m => new ConsoleMessageDto(

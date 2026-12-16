@@ -1,6 +1,7 @@
 using System.Globalization;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Models.Linking;
+using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Linking;
 
 namespace MyMassFuture.Application.Services.Linking;
@@ -84,12 +85,12 @@ public static class IdentityQuestionBuilder
         ArgumentNullException.ThrowIfNull(facts);
         var value = sourceField switch
         {
-            "HighSchool" => facts.HighSchool,
-            "MiddleSchoolName" => facts.MiddleSchoolName,
-            "GraduationYear" => facts.GraduationYear > 0 ? facts.GraduationYear.ToString(CultureInfo.InvariantCulture) : null,
-            "AddressLine1" => StreetName(facts.AddressLine1),
-            "City" => facts.City,
-            "MobilePhone" => PhoneSuffix(facts.MobilePhone),
+            IdentityQuestionSources.HighSchool => facts.HighSchool,
+            IdentityQuestionSources.MiddleSchoolName => facts.MiddleSchoolName,
+            IdentityQuestionSources.GraduationYear => facts.GraduationYear > 0 ? facts.GraduationYear.ToString(CultureInfo.InvariantCulture) : null,
+            IdentityQuestionSources.AddressLine1 => StreetName(facts.AddressLine1),
+            IdentityQuestionSources.City => facts.City,
+            IdentityQuestionSources.MobilePhone => PhoneSuffix(facts.MobilePhone),
             _ => null,
         };
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -136,12 +137,12 @@ public static class IdentityQuestionBuilder
         var wanted = Math.Max(1, question.ChoiceCount - 1);
         IEnumerable<string> candidates = question.DistractorRule switch
         {
-            "SameDistrictHighSchools" => pool.HighSchoolsInDistrict.OrderBy(_ => random.Next()).Concat(pool.HighSchoolsNearby.OrderBy(_ => random.Next())),
-            "NearbyMiddleSchools" => pool.MiddleSchools.OrderBy(_ => random.Next()),
-            "SameCityStreets" => pool.AddressesInCity.Select(StreetName).OfType<string>().OrderBy(_ => random.Next()),
-            "NearbyCities" => pool.Cities.OrderBy(_ => random.Next()),
-            "AdjacentYears" => AdjacentYears(facts.GraduationYear).OrderBy(_ => random.Next()),
-            "RandomDigits" => RandomDigits(random),
+            IdentityQuestionSources.SameDistrictHighSchools => pool.HighSchoolsInDistrict.OrderBy(_ => random.Next()).Concat(pool.HighSchoolsNearby.OrderBy(_ => random.Next())),
+            IdentityQuestionSources.NearbyMiddleSchools => pool.MiddleSchools.OrderBy(_ => random.Next()),
+            IdentityQuestionSources.SameCityStreets => pool.AddressesInCity.Select(StreetName).OfType<string>().OrderBy(_ => random.Next()),
+            IdentityQuestionSources.NearbyCities => pool.Cities.OrderBy(_ => random.Next()),
+            IdentityQuestionSources.AdjacentYears => AdjacentYears(facts.GraduationYear).OrderBy(_ => random.Next()),
+            IdentityQuestionSources.RandomDigits => RandomDigits(random),
             _ => [],
         };
 

@@ -69,6 +69,7 @@ public class MyMassFutureDbContext : DbContext
     public DbSet<Term> Terms => Set<Term>();
     public DbSet<HighSchool> HighSchools => Set<HighSchool>();
     public DbSet<ProgramSetting> ProgramSettings => Set<ProgramSetting>();
+    public DbSet<LookupCategory> LookupCategories => Set<LookupCategory>();
     public DbSet<LookupValue> LookupValues => Set<LookupValue>();
 
     // 2. Student profile
@@ -110,6 +111,9 @@ public class MyMassFutureDbContext : DbContext
 
     // 8. Messages and notifications
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
+    public DbSet<StudentInvitation> StudentInvitations => Set<StudentInvitation>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<MessageThread> MessageThreads => Set<MessageThread>();
     public DbSet<Message> Messages => Set<Message>();

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Tests.Fakes;
+using MyMassFuture.Infrastructure.Repositories;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Grid;
@@ -32,7 +33,19 @@ public sealed class ReferenceDataServiceTests : IDisposable
         (await _host.Reference(readOnly, s => s.GetPageAsync<ChannelDto>(new GridQuery(), default))).Success.Should().BeTrue();
         var lookups = (await _host.Reference(readOnly, s => s.GetPageAsync<LookupValueDto>(
             new GridQuery { Filter = [$"category:eq:{LookupCategories.Relationship}"] }, default))).Data!;
-        lookups.Items.Should().Contain(v => v.Code == "Mother");
+        lookups.Items.Should().Contain(v => v.Code == "Mother").And.OnlyContain(v => v.CategoryName == "Relationships");
+        var relationshipId = await ListIdAsync(LookupCategories.Relationship);
+        var byId = (await _host.Reference(readOnly, s => s.GetPageAsync<LookupValueDto>(
+            new GridQuery { Filter = [$"lookupCategoryId:eq:{relationshipId}"] }, default))).Data!;
+        byId.Items.Select(v => v.Code).Should().BeEquivalentTo(["Mother", "Father", "Guardian", "Grandparent", "Other"]);
+        byId.Items.Should().OnlyContain(v => v.LookupCategoryId == relationshipId && v.Category == LookupCategories.Relationship);
+        var categories = (await _host.Reference(readOnly, s => s.GetPageAsync<LookupCategoryDto>(new GridQuery(), default))).Data!;
+        categories.TotalCount.Should().Be(10);
+        categories.Items.Count(c => c.IsSystem).Should().Be(5);
+        var supportNeeds = categories.Items.Single(c => c.Code == LookupCategories.SupportNeeds);
+        supportNeeds.Name.Should().Be("Support needs");
+        supportNeeds.ValueCount.Should().Be(5);
+        supportNeeds.QuestionCount.Should().BePositive();
 
         var college = FakeCurrentUser.Staff("dana", RoleConstants.InstitutionUser);
         college.InstitutionId = Guid.NewGuid();
@@ -80,6 +93,48 @@ public sealed class ReferenceDataServiceTests : IDisposable
         refused.Errors.Should().ContainKey("deseOrgCode");
 
         (await _host.Reference(erin, s => s.UpdateAsync(Guid.NewGuid(), Save(renamed), default))).Kind.Should().Be(ServiceResultKind.NotFound);
+    }
+
+    [Fact]
+    public async Task A_college_is_saved_with_a_full_address_and_a_known_state_and_zip()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var id = await _host.Query(db => db.Institutions.Where(i => i.Code == "SSU").Select(i => i.Id).SingleAsync());
+        var college = (await _host.Reference(erin, s => s.GetAsync<InstitutionDto>(id, default))).Data!;
+
+        college.AddressLine1 = " 352 Lafayette Street ";
+        college.AddressLine2 = "  ";
+        college.State = "ma";
+        college.PostalCode = "01970";
+        var saved = await _host.Reference(erin, s => s.UpdateAsync(college.Id, Save(college), default));
+
+        saved.Success.Should().BeTrue(saved.Message);
+        saved.Data!.AddressLine1.Should().Be("352 Lafayette Street");
+        saved.Data.AddressLine2.Should().BeNull();
+        saved.Data.State.Should().Be("MA");
+        saved.Data.PostalCode.Should().Be("01970");
+
+        college.AddressLine1 = null;
+        (await _host.Reference(erin, s => s.UpdateAsync(college.Id, Save(college), default))).Errors.Should().ContainKey("addressLine1");
+
+        college.AddressLine1 = "352 Lafayette Street";
+        college.State = "XX";
+        (await _host.Reference(erin, s => s.UpdateAsync(college.Id, Save(college), default))).Errors.Should().ContainKey("state");
+
+        college.State = "MA";
+        college.PostalCode = "1970";
+        (await _host.Reference(erin, s => s.UpdateAsync(college.Id, Save(college), default))).Errors.Should().ContainKey("postalCode");
+
+        college.PostalCode = "01970";
+        college.Latitude = 42.5048123m;
+        (await _host.Reference(erin, s => s.UpdateAsync(college.Id, Save(college), default))).Errors.Should().ContainKey("latitude");
+
+        college.Latitude = 42.504812m;
+        college.Longitude = -70.891536m;
+        var precise = await _host.Reference(erin, s => s.UpdateAsync(college.Id, Save(college), default));
+        precise.Data!.Latitude.Should().Be(42.504812m);
+        precise.Data.Longitude.Should().Be(-70.891536m);
     }
 
     [Fact]
@@ -132,21 +187,114 @@ public sealed class ReferenceDataServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Lookup_values_belong_to_a_known_list_and_keep_their_code()
+    public async Task Lookup_values_belong_to_an_active_list_and_keep_their_list_and_code()
     {
         await _host.SeedAsync();
         var erin = await _host.ErinAsync();
-        var value = new LookupValueDto { Category = LookupCategories.Relationship, Code = "Aunt", Label = "Aunt", SortOrder = 9 };
+        var relationshipId = await ListIdAsync(LookupCategories.Relationship);
+        var value = new LookupValueDto { LookupCategoryId = relationshipId, Code = "Aunt", Label = "Aunt", SortOrder = 9 };
 
         var created = await _host.Reference(erin, s => s.CreateAsync(Save(value), default));
         created.Success.Should().BeTrue(created.Message);
+        created.Data!.Category.Should().Be(LookupCategories.Relationship);
+        created.Data.CategoryName.Should().Be("Relationships");
+        (await _host.Query(db => db.LookupValues.Where(v => v.Id == created.Data.Id).Select(v => v.LookupCategoryId).SingleAsync()))
+            .Should().Be(relationshipId);
 
-        value.Category = "NotAList";
-        (await _host.Reference(erin, s => s.CreateAsync(Save(value), default))).Errors.Should().ContainKey("category");
+        value.LookupCategoryId = Guid.NewGuid();
+        (await _host.Reference(erin, s => s.CreateAsync(Save(value), default))).Errors.Should().ContainKey("lookupCategoryId");
 
-        var edited = created.Data!;
-        edited.Code = "Uncle";
-        (await _host.Reference(erin, s => s.UpdateAsync(edited.Id, Save(edited), default))).Errors.Should().ContainKey("code");
+        var list = (await _host.Reference(erin, s => s.CreateAsync(Save(Category("FavoriteColor", "Favorite colors")), default))).Data!;
+        list.IsActive = false;
+        (await _host.Reference(erin, s => s.UpdateAsync(list.Id, Save(list), default))).Success.Should().BeTrue();
+        value.LookupCategoryId = list.Id;
+        (await _host.Reference(erin, s => s.CreateAsync(Save(value), default))).Errors.Should().ContainKey("lookupCategoryId");
+
+        var moved = created.Data!;
+        moved.LookupCategoryId = await ListIdAsync(LookupCategories.CorrectionReason);
+        (await _host.Reference(erin, s => s.UpdateAsync(moved.Id, Save(moved), default))).Errors.Should().ContainKey("lookupCategoryId");
+
+        var recoded = (await _host.Reference(erin, s => s.GetAsync<LookupValueDto>(created.Data.Id, default))).Data!;
+        recoded.Code = "Uncle";
+        (await _host.Reference(erin, s => s.UpdateAsync(recoded.Id, Save(recoded), default))).Errors.Should().ContainKey("code");
+    }
+
+    [Fact]
+    public async Task A_list_an_active_question_uses_keeps_its_last_active_value()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var values = (await _host.Reference(erin, s => s.GetPageAsync<LookupValueDto>(
+            new GridQuery { Filter = [$"category:eq:{LookupCategories.UmlOrientation}"] }, default))).Data!.Items;
+        values.Should().HaveCount(3);
+
+        foreach (var value in values.Take(2))
+        {
+            value.IsActive = false;
+            var saved = await _host.Reference(erin, s => s.UpdateAsync(value.Id, Save(value), default));
+            saved.Success.Should().BeTrue(saved.Message);
+        }
+
+        var last = values[2];
+        last.IsActive = false;
+        (await _host.Reference(erin, s => s.UpdateAsync(last.Id, Save(last), default))).ErrorCode.Should().Be(ReferenceErrorCodes.InUse);
+    }
+
+    [Fact]
+    public async Task An_administrator_adds_a_lookup_category_with_a_unique_code_that_stays_fixed()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+
+        var created = await _host.Reference(erin, s => s.CreateAsync(Save(Category("FavoriteColor", "Favorite colors")), default));
+
+        created.Success.Should().BeTrue(created.Message);
+        created.Data!.IsSystem.Should().BeFalse();
+        created.Data.IsActive.Should().BeTrue();
+        created.Data.ValueCount.Should().Be(0);
+        var listed = await _host.Query(db => new ReferenceRepository(db).GetChoiceCategoriesAsync(default));
+        listed.Single(c => c.Code == "FavoriteColor").Name.Should().Be("Favorite colors");
+
+        (await _host.Reference(erin, s => s.CreateAsync(Save(Category("FavoriteColor", "Again")), default)))
+            .ErrorCode.Should().Be(ReferenceErrorCodes.DuplicateCode);
+        (await _host.Reference(erin, s => s.CreateAsync(Save(Category("favorite color", "Bad code")), default)))
+            .Errors.Should().ContainKey("code");
+        (await _host.Reference(await _host.LuisAsync(), s => s.CreateAsync(Save(Category("OtherList", "Other")), default)))
+            .Kind.Should().Be(ServiceResultKind.Forbidden);
+
+        var recoded = created.Data!;
+        recoded.Code = "FavoriteColour";
+        var refused = await _host.Reference(erin, s => s.UpdateAsync(recoded.Id, Save(recoded), default));
+        refused.ErrorCode.Should().Be(ErrorCodes.ValidationFailed);
+        refused.Errors.Should().ContainKey("code");
+
+        // A system flag in the body is ignored: lists added here are never system lists.
+        var flagged = Category("Pronouns", "Pronouns");
+        flagged.IsSystem = true;
+        (await _host.Reference(erin, s => s.CreateAsync(Save(flagged), default))).Data!.IsSystem.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_system_list_or_a_list_active_questions_use_stays_active()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var lists = (await _host.Reference(erin, s => s.GetPageAsync<LookupCategoryDto>(new GridQuery(), default))).Data!.Items;
+
+        var relationship = lists.Single(c => c.Code == LookupCategories.Relationship);
+        relationship.IsActive = false;
+        (await _host.Reference(erin, s => s.UpdateAsync(relationship.Id, Save(relationship), default))).ErrorCode.Should().Be(ReferenceErrorCodes.InUse);
+
+        var supportNeeds = lists.Single(c => c.Code == LookupCategories.SupportNeeds);
+        supportNeeds.IsActive = false;
+        (await _host.Reference(erin, s => s.UpdateAsync(supportNeeds.Id, Save(supportNeeds), default))).ErrorCode.Should().Be(ReferenceErrorCodes.InUse);
+
+        // Renaming is fine, and a system list keeps its flag.
+        relationship.IsActive = true;
+        relationship.Name = "Family relationships";
+        var renamed = await _host.Reference(erin, s => s.UpdateAsync(relationship.Id, Save(relationship), default));
+        renamed.Success.Should().BeTrue(renamed.Message);
+        renamed.Data!.IsSystem.Should().BeTrue();
     }
 
     [Fact]
@@ -173,6 +321,11 @@ public sealed class ReferenceDataServiceTests : IDisposable
     private static SaveReferenceRequest<T> Save<T>(T item)
         where T : class =>
         new() { Item = item, Reason = Reason };
+
+    private Task<Guid> ListIdAsync(string code) =>
+        _host.Query(db => db.LookupCategories.Where(c => c.Code == code).Select(c => c.Id).SingleAsync());
+
+    private static LookupCategoryDto Category(string code, string name) => new() { Code = code, Name = name, SortOrder = 50 };
 
     private static HighSchoolDto Copy(HighSchoolDto school, string name, bool active) => new()
     {

@@ -26,6 +26,9 @@ public sealed class Student360Dto
     public int CompletenessPercent { get; init; }
     public StudentCountsDto Counts { get; init; } = new(0, 0, 0, 0, 0, 0);
 
+    /// <summary>The student's submitted claim (Submitted, Delivered or Acknowledged), the one Withdraw claim acts on; null when none.</summary>
+    public string? SubmittedClaimNumber { get; init; }
+
     /// <summary>Unlock, LinkToStudent and Unlink, each with whether the caller may use it now and why not.</summary>
     public IReadOnlyList<ActionStateDto> Actions { get; init; } = [];
 }
@@ -74,3 +77,9 @@ public sealed record StudentLinkingTabDto(
 
 /// <summary>Links a record to the account of one of its sign-in attempts, with the reason the audit log keeps.</summary>
 public sealed record LinkStudentRequest(Guid LinkAttemptId, string Reason);
+
+/// <summary>When the claim confirmation email was sent again.</summary>
+public sealed record ConfirmationSentDto(DateTime SentAt);
+
+/// <summary>A five-minute, read-only "View as student" token; the console opens <c>{portal}/preview?token=...</c>.</summary>
+public sealed record PreviewTokenDto(string Token, DateTime ExpiresAt);

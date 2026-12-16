@@ -71,7 +71,8 @@ public sealed class WorkItemRepository : IWorkItemRepository
             .ToListAsync(cancellationToken);
 
         var byType = Enum.GetValues<WorkItemType>().ToDictionary(t => t, t => groups.FirstOrDefault(g => g.Type == t)?.Count ?? 0);
-        return new WorkItemCountsView(groups.Sum(g => g.Count), byType, groups.Sum(g => g.Mine), groups.Sum(g => g.Overdue));
+        var overdueByType = Enum.GetValues<WorkItemType>().ToDictionary(t => t, t => groups.FirstOrDefault(g => g.Type == t)?.Overdue ?? 0);
+        return new WorkItemCountsView(groups.Sum(g => g.Count), byType, groups.Sum(g => g.Mine), groups.Sum(g => g.Overdue), overdueByType);
     }
 
     public Task<WorkQueueItem?> FindAsync(Guid id, CancellationToken cancellationToken) =>

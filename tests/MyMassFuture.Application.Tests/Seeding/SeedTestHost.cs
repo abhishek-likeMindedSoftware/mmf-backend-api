@@ -12,7 +12,10 @@ using MyMassFuture.TestSupport;
 
 namespace MyMassFuture.Application.Tests.Seeding;
 
-/// <summary>Builds a <see cref="DatabaseSeeder"/> over a test context. The CSVs come from the repository's Documents/seed.</summary>
+/// <summary>
+/// Builds a <see cref="DatabaseSeeder"/> over a test context. The CSVs come from the repository's Documents/seed; the document
+/// template files are written by <see cref="FakeDocumentRenderer"/>, so seeding needs no DevExpress license.
+/// </summary>
 internal static class SeedTestHost
 {
     /// <summary>A test-only demo password that meets the password rule.</summary>
@@ -20,8 +23,9 @@ internal static class SeedTestHost
 
     public static readonly PasswordHasher<AppUser> Hasher = new();
 
-    public static SeedSettings Settings(bool enabled = true, string? demoPassword = DemoPassword, string? dataDirectory = null) =>
-        new() { Enabled = enabled, DemoPassword = demoPassword, DataDirectory = dataDirectory };
+    /// <summary>The demo claims and deliveries are off unless a test asks for them, so the colleges start without channels or claims.</summary>
+    public static SeedSettings Settings(bool enabled = true, string? demoPassword = DemoPassword, string? dataDirectory = null, bool demoDeliveries = false) =>
+        new() { Enabled = enabled, DemoPassword = demoPassword, DataDirectory = dataDirectory, DemoDeliveries = demoDeliveries };
 
     public static DatabaseSeeder Seeder(
         MyMassFutureDbContext db,
@@ -29,8 +33,8 @@ internal static class SeedTestHost
         IClock clock,
         SeedSettings settings,
         string environmentName = "Development") =>
-        new(db, auditContext, Hasher, clock, new InMemoryFileStorage(), new TestHostEnvironment(environmentName), Options.Create(settings),
-            NullLogger<DatabaseSeeder>.Instance);
+        new(db, auditContext, Hasher, clock, new InMemoryFileStorage(), new FakeDocumentRenderer(), new TestHostEnvironment(environmentName),
+            Options.Create(settings), NullLogger<DatabaseSeeder>.Instance);
 
     private sealed class TestHostEnvironment : IHostEnvironment
     {

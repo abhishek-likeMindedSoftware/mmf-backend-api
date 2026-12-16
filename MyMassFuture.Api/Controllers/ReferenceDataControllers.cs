@@ -73,8 +73,27 @@ public sealed class ReferenceHighSchoolsController(IReferenceDataService referen
 [Route("api/console/reference/interest-areas")]
 public sealed class ReferenceInterestAreasController(IReferenceDataService reference) : ReferenceSetControllerBase<InterestAreaDto>(reference);
 
+[Route("api/console/reference/lookup-categories")]
+public sealed class ReferenceLookupCategoriesController(IReferenceDataService reference) : ReferenceSetControllerBase<LookupCategoryDto>(reference);
+
 [Route("api/console/reference/lookups")]
 public sealed class ReferenceLookupsController(IReferenceDataService reference) : ReferenceSetControllerBase<LookupValueDto>(reference);
 
 [Route("api/console/reference/channels")]
 public sealed class ReferenceChannelsController(IReferenceDataService reference) : ReferenceSetControllerBase<ChannelDto>(reference);
+
+
+// The Rules sets (DHE_CONSOLE_PLAN.md section 11, /rules/*): Program Administrators read them too. The class policy adds to
+// the base's, so every action needs ProgramAdministrator.
+
+[Route("api/console/reference/field-policies")]
+[Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+public sealed class ReferenceFieldPoliciesController(IReferenceDataService reference) : ReferenceSetControllerBase<FieldPolicyDto>(reference);
+
+[Route("api/console/reference/identity-questions")]
+[Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+public sealed class ReferenceIdentityQuestionsController(IReferenceDataService reference) : ReferenceSetControllerBase<IdentityQuestionRuleDto>(reference);
+
+[Route("api/console/reference/task-templates")]
+[Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+public sealed class ReferenceTaskTemplatesController(IReferenceDataService reference) : ReferenceSetControllerBase<TaskTemplateDto>(reference);

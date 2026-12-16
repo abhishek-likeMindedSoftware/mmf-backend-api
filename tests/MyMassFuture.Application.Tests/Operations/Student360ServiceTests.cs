@@ -60,6 +60,27 @@ public sealed class Student360ServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Tasks_documents_and_messages_tabs_show_only_the_students_own_records()
+    {
+        await _host.SeedAsync();
+        var readOnly = await _host.ReadOnlyAsync();
+        var maya = await _host.StudentIdAsync(MayaSasid);
+        var requests = await _host.Query(db => db.DocumentRequests.CountAsync(r => r.StudentId == maya));
+        var threads = await _host.Query(db => db.MessageThreads.CountAsync(t => t.StudentId == maya));
+        var readBefore = await _host.Query(db => db.Messages.CountAsync(m => m.Thread.StudentId == maya && m.ReadByStaffAt != null));
+
+        var tab = (await _host.Tabs(readOnly, s => s.GetTasksDocumentsAsync(maya, default))).Data!;
+        var messages = (await _host.Tabs(readOnly, s => s.GetMessagesAsync(maya, default))).Data!;
+
+        tab.Requests.Should().HaveCount(requests).And.OnlyContain(r => r.StudentId == maya);
+        tab.Requests.Should().BeInDescendingOrder(r => r.RequestedAt);
+        messages.Should().HaveCount(threads).And.OnlyContain(t => t.StudentId == maya && t.Messages.Count > 0);
+        messages.Should().BeInDescendingOrder(t => t.LastMessageAt);
+        (await _host.Query(db => db.Messages.CountAsync(m => m.Thread.StudentId == maya && m.ReadByStaffAt != null)))
+            .Should().Be(readBefore, "opening the tab marks nothing read");
+    }
+
+    [Fact]
     public async Task Tabs_return_404_for_an_unknown_student_and_for_callers_who_are_not_DHE_staff()
     {
         await _host.SeedAsync();
@@ -72,6 +93,9 @@ public sealed class Student360ServiceTests : IDisposable
         (await _host.Tabs(college, s => s.GetOffersAsync(maya, new GridQuery(), default))).Kind.Should().Be(ServiceResultKind.NotFound);
         (await _host.Tabs(college, s => s.GetGuardiansAsync(maya, default))).Kind.Should().Be(ServiceResultKind.NotFound);
         (await _host.Tabs(college, s => s.GetHistoryAsync(maya, 1, default))).Kind.Should().Be(ServiceResultKind.NotFound);
+        (await _host.Tabs(college, s => s.GetTasksDocumentsAsync(maya, default))).Kind.Should().Be(ServiceResultKind.NotFound);
+        (await _host.Tabs(college, s => s.GetMessagesAsync(maya, default))).Kind.Should().Be(ServiceResultKind.NotFound);
+        (await _host.Tabs(await _host.LuisAsync(), s => s.GetMessagesAsync(Guid.NewGuid(), default))).Kind.Should().Be(ServiceResultKind.NotFound);
     }
 
     [Fact]

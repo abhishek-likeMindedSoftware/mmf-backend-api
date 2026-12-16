@@ -44,6 +44,10 @@ public class AuthApiFactory : ApiFactory
             services.RemoveAll<IFileStorage>();
             services.AddSingleton<IFileStorage, InMemoryFileStorage>();
 
+            // DOCX reading, filling and writing without DevExpress (no license needed in tests).
+            services.RemoveAll<IDocumentRenderer>();
+            services.AddSingleton<IDocumentRenderer, FakeDocumentRenderer>();
+
             services.AddControllers().AddApplicationPart(typeof(ProbeController).Assembly);
         });
     }
@@ -98,13 +102,13 @@ public sealed class RecordingNotificationSender : INotificationSender
         }
     }
 
-    public Task SendEmailAsync(EmailMessage message, CancellationToken cancellationToken)
+    public Task<EmailSendResult> SendEmailAsync(EmailMessage message, CancellationToken cancellationToken)
     {
         lock (_sent)
         {
             _sent.Add(message);
         }
 
-        return Task.CompletedTask;
+        return Task.FromResult(EmailSendResult.Success());
     }
 }

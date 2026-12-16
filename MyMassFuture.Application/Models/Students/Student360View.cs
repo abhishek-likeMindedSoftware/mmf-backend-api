@@ -22,6 +22,12 @@ public sealed class Student360View
     public DateTime? LinkedAt { get; init; }
     public int CompletenessPercent { get; init; }
     public StudentCountsDto Counts { get; init; } = new(0, 0, 0, 0, 0, 0);
+
+    /// <summary>The submitted claim (Submitted, Delivered or Acknowledged), newest first; null when none.</summary>
+    public string? SubmittedClaimNumber { get; init; }
+
+    /// <summary>The last moment that claim can be withdrawn: its term's change-selection deadline, or the claim deadline.</summary>
+    public DateTime? SubmittedClaimChangeDeadline { get; init; }
 }
 
 /// <summary>The embedded student card of a work item, before the age is worked out.</summary>

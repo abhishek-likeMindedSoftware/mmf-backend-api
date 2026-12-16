@@ -35,5 +35,10 @@ public sealed class WorkItemGridSource
     public string? ResolvedBy { get; init; }
 }
 
-/// <summary>The open-item counts behind the Work queue chips.</summary>
-public sealed record WorkItemCountsView(int AllOpen, IReadOnlyDictionary<WorkItemType, int> ByType, int AssignedToMe, int Overdue);
+/// <summary>The open-item counts behind the Work queue chips and the Overview's "Actions waiting on you" (overdue by type).</summary>
+public sealed record WorkItemCountsView(
+    int AllOpen,
+    IReadOnlyDictionary<WorkItemType, int> ByType,
+    int AssignedToMe,
+    int Overdue,
+    IReadOnlyDictionary<WorkItemType, int> OverdueByType);

@@ -43,4 +43,7 @@ public static class PolicyConstants
 
     /// <summary>Staff or InstitutionUser (deliveries, document requests).</summary>
     public const string DeliveryReader = "DeliveryReader";
+
+    /// <summary>Program or Super Administrator, or Read-only (the audit log).</summary>
+    public const string AuditReader = "AuditReader";
 }

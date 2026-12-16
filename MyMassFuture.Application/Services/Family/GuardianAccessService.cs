@@ -21,10 +21,15 @@ public sealed class GuardianAccessService : IGuardianAccessService
     private readonly ICurrentUser _currentUser;
     private readonly IClock _clock;
     private readonly AppLinkSettings _links;
+    private readonly IStudentEmails _emails;
+    private readonly IEmailComposer _composer;
 
     public GuardianAccessService(
-        IGuardianRepository guardians, IClaimRepository claims, IUnitOfWork unitOfWork, ICurrentUser currentUser, IClock clock, IOptions<AppLinkSettings> links)
+        IGuardianRepository guardians, IClaimRepository claims, IUnitOfWork unitOfWork, ICurrentUser currentUser, IClock clock, IOptions<AppLinkSettings> links,
+        IStudentEmails emails, IEmailComposer composer)
     {
+        _emails = emails;
+        _composer = composer;
         _guardians = guardians;
         _claims = claims;
         _unitOfWork = unitOfWork;
@@ -80,6 +85,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
         _guardians.AddGuardian(guardian);
         _guardians.AddAccess(access);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await SendInviteAsync(access, token, cancellationToken);
         return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, LinkFor(_links, token)));
     }
 
@@ -111,6 +117,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
         access.InvitedAt = _clock.UtcNow;
         access.ExpiresAt = _clock.UtcNow.AddDays(settings.InviteExpiryDays);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await SendInviteAsync(access, token, cancellationToken);
         return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, LinkFor(_links, token)));
     }
 
@@ -204,6 +211,17 @@ public sealed class GuardianAccessService : IGuardianAccessService
         });
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         consent.GuardianAccess = access;
+        await _emails.SendAsync(async ct =>
+        {
+            var fields = new Dictionary<string, string>
+            {
+                [EmailMergeFields.PreferredName] = student.PreferredName ?? student.FirstName,
+                [EmailMergeFields.Institution] = claim.Institution.Name,
+                [EmailMergeFields.PortalLink] = LinkFor(_links, token),
+            };
+            var message = await _composer.ComposeAsync(EmailTemplateCodes.GuardianConsent, EmailComposer.DefaultLanguage, access.InviteEmail, fields, ct);
+            return message with { StudentId = studentId };
+        }, cancellationToken);
         return ServiceResult<ConsentRequestDto>.Ok(ToRequestDto(consent, claim.ClaimNumber, LinkFor(_links, token)));
     }
 
@@ -234,6 +252,19 @@ public sealed class GuardianAccessService : IGuardianAccessService
     }
 
     // ---------- helpers ----------
+
+    private Task SendInviteAsync(GuardianAccess access, string token, CancellationToken cancellationToken) =>
+        _emails.SendAsync(async ct =>
+        {
+            var student = await _claims.FindStudentAsync(access.StudentId, ct) ?? throw new InvalidOperationException("The student of an invite must exist.");
+            var fields = new Dictionary<string, string>
+            {
+                [EmailMergeFields.PreferredName] = student.PreferredName ?? student.FirstName,
+                [EmailMergeFields.PortalLink] = LinkFor(_links, token),
+            };
+            var message = await _composer.ComposeAsync(EmailTemplateCodes.GuardianInvite, EmailComposer.DefaultLanguage, access.InviteEmail, fields, ct);
+            return message with { StudentId = access.StudentId };
+        }, cancellationToken);
 
     private Task<GuardianAccess?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         _currentUser.StudentId is { } studentId ? _guardians.FindForStudentAsync(studentId, id, cancellationToken) : Task.FromResult<GuardianAccess?>(null);

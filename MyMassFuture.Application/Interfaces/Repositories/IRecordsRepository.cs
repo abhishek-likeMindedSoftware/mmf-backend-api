@@ -1,3 +1,4 @@
+using MyMassFuture.Application.Models.Records;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Shared.Enums;
 
@@ -39,8 +40,19 @@ public interface IRecordsRepository
     Task<DocumentRequest?> FindDocumentRequestAsync(Guid studentId, Guid requestId, CancellationToken cancellationToken);
     void AddDocument(StudentDocument document);
 
-    /// <summary>Every document request staff may see (all, or one college's), newest first, with the student and the uploads.</summary>
-    Task<List<DocumentRequest>> GetDocumentRequestsForStaffAsync(Guid? institutionScope, CancellationToken cancellationToken);
+    /// <summary>
+    /// The Document requests grid source (no tracking): every request with its student, the college that asked (or DHE) and its
+    /// uploads. The caller narrows it to one college or one student.
+    /// </summary>
+    IQueryable<DocumentRequestGridSource> DocumentRequestGridRows();
+
+    /// <summary>One request's grid row, or null when it is unknown or (with <paramref name="institutionScope"/>) another college's.</summary>
+    Task<DocumentRequestGridSource?> FindDocumentRequestRowAsync(Guid requestId, Guid? institutionScope, CancellationToken cancellationToken);
+
+    /// <summary>One student's requests as grid rows, newest first.</summary>
+    Task<List<DocumentRequestGridSource>> GetDocumentRequestRowsAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The request, tracked, with its student and college; null when unknown or (with <paramref name="institutionScope"/>) another college's.</summary>
     Task<DocumentRequest?> FindDocumentRequestForStaffAsync(Guid requestId, Guid? institutionScope, CancellationToken cancellationToken);
     Task<Student?> FindStudentBySasidAsync(string sasid, CancellationToken cancellationToken);
     Task<bool> HasOfferAtAsync(Guid studentId, Guid institutionId, CancellationToken cancellationToken);
@@ -50,8 +62,14 @@ public interface IRecordsRepository
     /// <summary>The newest file the student uploaded for a request, or null.</summary>
     Task<StudentDocument?> GetLatestUploadAsync(Guid requestId, CancellationToken cancellationToken);
 
-    /// <summary>The newest uploaded file name for each of these requests (requests with no upload are left out).</summary>
-    Task<Dictionary<Guid, string>> GetLatestUploadNamesAsync(IReadOnlyCollection<Guid> requestIds, CancellationToken cancellationToken);
+    /// <summary>Every upload for a request that the student has not removed, newest first.</summary>
+    Task<List<StudentDocument>> GetUploadsAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A student document staff may open: any document for DHE staff; for a college (<paramref name="institutionScope"/>) only a
+    /// file uploaded for one of its own requests. Null when unknown, removed or out of scope.
+    /// </summary>
+    Task<StudentDocument?> FindDocumentForStaffAsync(Guid documentId, Guid? institutionScope, CancellationToken cancellationToken);
 
     // ---------- threads ----------
 
@@ -59,8 +77,11 @@ public interface IRecordsRepository
     Task<MessageThread?> FindThreadAsync(Guid studentId, Guid threadId, CancellationToken cancellationToken);
     void AddThread(MessageThread thread);
 
-    /// <summary>Every conversation staff may see (all of them, or one college's), newest first, with the student and messages.</summary>
-    Task<List<MessageThread>> GetThreadsForStaffAsync(Guid? institutionScope, CancellationToken cancellationToken);
+    /// <summary>
+    /// Every conversation staff may see (all of them, or one college's; one student's when <paramref name="studentId"/> is given),
+    /// newest first, with the student and messages.
+    /// </summary>
+    Task<List<MessageThread>> GetThreadsForStaffAsync(Guid? institutionScope, Guid? studentId, CancellationToken cancellationToken);
     Task<MessageThread?> FindThreadForStaffAsync(Guid threadId, Guid? institutionScope, CancellationToken cancellationToken);
     void AddMessage(Message message);
     Task<Institution?> FindInstitutionBySlugAsync(string slug, CancellationToken cancellationToken);

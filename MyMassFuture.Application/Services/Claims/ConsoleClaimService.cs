@@ -4,6 +4,7 @@ using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Models.Claims;
 using MyMassFuture.Application.Models.Profiles;
+using MyMassFuture.Application.Services.Deliveries;
 using MyMassFuture.Application.Services.Grid;
 using MyMassFuture.Application.Services.Profiles;
 using MyMassFuture.Core.Entities;
@@ -21,6 +22,12 @@ namespace MyMassFuture.Application.Services.Claims;
 public sealed class ConsoleClaimService : IConsoleClaimService
 {
     public const string GridName = "claims";
+    public const string AuditWithdraw = "Staff.WithdrawClaim";
+
+    /// <summary>The portal page the withdrawal notice opens.</summary>
+    public const string PortalActivityRoute = "/portal/activity";
+
+    private const string ReasonMessage = "Enter a reason of at least 10 characters.";
 
     /// <summary>
     /// The Claims grid. <c>q</c> searches the claim number, the student's name and SASID and the college. Newest submissions first.
@@ -47,11 +54,16 @@ public sealed class ConsoleClaimService : IConsoleClaimService
     private readonly IGridService _grid;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
+    private readonly IAuditContext _auditContext;
+    private readonly IDeliveryDispatcher _deliveries;
     private readonly IClock _clock;
 
     public ConsoleClaimService(
-        IClaimRepository claims, IProfileRepository profiles, IReferenceRepository reference, IGridService grid, IUnitOfWork unitOfWork, ICurrentUser currentUser, IClock clock)
+        IClaimRepository claims, IProfileRepository profiles, IReferenceRepository reference, IGridService grid, IUnitOfWork unitOfWork,
+        ICurrentUser currentUser, IAuditContext auditContext, IDeliveryDispatcher deliveries, IClock clock)
     {
+        _auditContext = auditContext;
+        _deliveries = deliveries;
         _claims = claims;
         _profiles = profiles;
         _reference = reference;
@@ -95,24 +107,63 @@ public sealed class ConsoleClaimService : IConsoleClaimService
             return ServiceResult<ConsoleClaimDetailDto>.Conflict(ErrorCodes.ClaimNotAcknowledgeable, message);
         }
 
-        var now = _clock.UtcNow;
-        var college = claim.Institution.ShortName;
-        claim.Status = ClaimStatus.Acknowledged;
-        claim.LastSavedAt = now;
-        var received = new ClaimEvent
-        {
-            StudentId = claim.StudentId, ClaimId = claim.Id, OfferId = claim.OfferId, EventType = ClaimEventType.Acknowledged,
-            Summary = $"{college} confirmed it has your claim.", ActorType = ActorType.Institution, OccurredAt = now,
-        };
-        _claims.AddEvent(received);
-        claim.Events.Add(received);
-        _claims.AddNotification(new Notification
-        {
-            StudentId = claim.StudentId, Type = NotificationType.Claim, Channel = NotificationChannel.InApp,
-            Title = $"{college} has your claim", Body = $"{college} confirmed it received claim {claim.ClaimNumber}.",
-            LinkUrl = $"/portal/claim/{claim.ClaimNumber}/confirmation", Status = NotificationStatus.Sent, SentAt = now,
-        });
+        // The same change as acknowledging on the Deliveries page: the delivered record is acknowledged with the claim.
+        var delivered = claim.Deliveries
+            .Where(d => d.Action == DeliveryAction.Claim && d.Status == DeliveryStatus.Delivered)
+            .OrderByDescending(d => d.CreatedAt)
+            .FirstOrDefault();
+        CollegeAcknowledgement.Apply(claim, delivered, _claims, _currentUser.UserName ?? _currentUser.ActorId, _clock.UtcNow);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ServiceResult<ConsoleClaimDetailDto>.Ok(await ToDetailAsync(claim, cancellationToken));
+    }
+
+    public async Task<ServiceResult<ConsoleClaimDetailDto>> WithdrawAsync(string claimNumber, WithdrawOnBehalfRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // Program Administrator only (03-business-rules.md section 4.4); a college user never reaches a claim this way.
+        if (!ConsoleCaller.IsStaff(_currentUser)) return NotFound();
+        if (!ConsoleCaller.IsAdministrator(_currentUser)) return ServiceResult<ConsoleClaimDetailDto>.Forbidden();
+        var claim = await FindAsync(claimNumber, cancellationToken);
+        if (claim is null) return NotFound();
+
+        var reasonCode = request.ReasonCode?.Trim() ?? string.Empty;
+        if (!await IsWithdrawReasonAsync(reasonCode, cancellationToken))
+        {
+            const string message = "Choose a withdraw reason.";
+            return ServiceResult<ConsoleClaimDetailDto>.ValidationFailed(
+                new Dictionary<string, string[]> { ["reasonCode"] = [message] }, message);
+        }
+
+        if (!ReasonRules.IsValid(request.Reason)) return ServiceResult<ConsoleClaimDetailDto>.Invalid(ErrorCodes.ReasonRequired, ReasonMessage);
+        var now = _clock.UtcNow;
+        if (ClaimWithdrawal.Refusal(claim, now) is { } refused) return ServiceResult<ConsoleClaimDetailDto>.FailedFrom(refused);
+
+        var college = claim.Institution.ShortName;
+        Delivery? queued = null;
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            ClaimWithdrawal.Apply(claim, reasonCode, _currentUser.ActorId, now);
+            // The stored summaries speak to the student, as the portal's Activity shows them.
+            _claims.AddEvent(new ClaimEvent
+            {
+                StudentId = claim.StudentId, Claim = claim, OfferId = claim.OfferId, EventType = ClaimEventType.ClaimWithdrawn,
+                Summary = $"DHE withdrew your claim for {college}.", ActorType = ActorType.Staff, OccurredAt = now,
+            });
+            _claims.AddNotification(new Notification
+            {
+                StudentId = claim.StudentId, Type = NotificationType.Claim, Channel = NotificationChannel.InApp,
+                Title = $"Claim {claim.ClaimNumber} withdrawn", Body = $"DHE withdrew your claim for {college}. {college} will be told.",
+                LinkUrl = PortalActivityRoute, Status = NotificationStatus.Sent, SentAt = now,
+            });
+            _auditContext.Reason = request.Reason.Trim();
+            _auditContext.AddAction(AuditWithdraw, nameof(Claim), claim.Id, nameof(Claim.WithdrawReasonCode), null, reasonCode);
+            // The college is told with a withdrawal record (03-business-rules.md section 4.4), sent once it is saved.
+            queued = await _deliveries.QueueAsync(claim, DeliveryAction.Withdraw, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+        }, cancellationToken);
+
+        // No background worker yet (MASTER_PLAN.md D8): the record is sent as soon as the withdrawal is saved.
+        if (queued is not null) await _deliveries.SendAsync(queued.Id, resendReason: null, cancellationToken);
         return ServiceResult<ConsoleClaimDetailDto>.Ok(await ToDetailAsync(claim, cancellationToken));
     }
 
@@ -133,6 +184,12 @@ public sealed class ConsoleClaimService : IConsoleClaimService
         var claim = await _claims.FindForConsoleAsync(claimNumber?.Trim() ?? string.Empty, cancellationToken);
         return claim is not null && ConsoleCaller.InstitutionScope(_currentUser) is { } college && claim.InstitutionId != college ? null : claim;
     }
+
+    /// <summary>An active value of the WithdrawReason lookup.</summary>
+    private async Task<bool> IsWithdrawReasonAsync(string code, CancellationToken cancellationToken) =>
+        code.Length is > 0 and <= ClaimWithdrawal.ReasonCodeMax
+        && (await _reference.GetChoiceCategoriesAsync(cancellationToken))
+            .Any(c => c.Code == LookupCategories.WithdrawReason && c.Choices.Any(v => string.Equals(v.Code, code, StringComparison.Ordinal)));
 
     private static ServiceResult<ConsoleClaimDetailDto> NotFound() => ServiceResult<ConsoleClaimDetailDto>.NotFound("We could not find that claim.");
 
@@ -175,7 +232,9 @@ public sealed class ConsoleClaimService : IConsoleClaimService
             await CollegeAnswersAsync(claim, college, cancellationToken),
             claim.Acknowledgments.OrderBy(a => a.AcceptedAt)
                 .Select(a => new ConsoleClaimAcknowledgmentDto(Merge(a.AcknowledgmentTemplate.Text, claim), a.TemplateVersion, a.AcceptedAt)).ToList(),
-            events.Select(e => new ConsoleClaimEventDto(e.EventType, Describe(e, claim), e.ActorType, e.OccurredAt)).ToList());
+            events.Select(e => new ConsoleClaimEventDto(e.EventType, Describe(e, claim), e.ActorType, e.OccurredAt)).ToList(),
+            claim.Deliveries.OrderBy(d => d.CreatedAt)
+                .Select(d => new ConsoleClaimDeliveryDto(d.Id, d.Action, d.Status, d.AttemptCount, d.LastAttemptAt, d.CreatedAt)).ToList());
     }
 
     /// <summary>The agreement wording as the student saw it: the college and term filled in.</summary>
@@ -191,8 +250,9 @@ public sealed class ConsoleClaimService : IConsoleClaimService
             ClaimEventType.ClaimStarted => "The student started the claim.",
             ClaimEventType.ClaimSubmitted => $"The student claimed their spot at {college}.",
             ClaimEventType.DeliveryQueued => $"The claim was queued to send to {college}.",
+            ClaimEventType.Delivered => $"The claim was delivered to {college}.",
             ClaimEventType.Acknowledged => $"{college} confirmed it has the claim.",
-            ClaimEventType.ClaimWithdrawn => "The student withdrew the claim.",
+            ClaimEventType.ClaimWithdrawn => e.ActorType == ActorType.Staff ? "DHE withdrew the claim for the student." : "The student withdrew the claim.",
             ClaimEventType.SelectionChanged => "The student changed their selection to another college.",
             _ => e.Summary,
         };

@@ -24,6 +24,9 @@ public static class RoleConstants
     /// <summary>Staff roles that can change data.</summary>
     public static readonly string[] StaffOperatorRoles = [SuperAdministrator, ProgramAdministrator, OperationsAnalyst];
 
+    /// <summary>Roles that read the audit log (the built-in roles holding <c>audit.view</c>): administrators and Read-only.</summary>
+    public static readonly string[] AuditReaderRoles = [SuperAdministrator, ProgramAdministrator, ReadOnly];
+
     /// <summary>Every role that signs in to the DHE Console.</summary>
     public static readonly string[] ConsoleRoles = [SuperAdministrator, ProgramAdministrator, OperationsAnalyst, ReadOnly, InstitutionUser];
 

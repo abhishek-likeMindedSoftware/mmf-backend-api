@@ -20,8 +20,8 @@ public sealed class ProfileCatalog
     public required IReadOnlyDictionary<Guid, int> SubmissionCounts { get; init; }
 }
 
-/// <summary>A choice category: the active LookupValue rows of one category, in order.</summary>
-public sealed record ChoiceCategoryView(string Code, IReadOnlyList<ChoiceView> Choices);
+/// <summary>An active LookupCategory with its name and its active LookupValue rows in order (empty when it has none yet).</summary>
+public sealed record ChoiceCategoryView(string Code, string Name, IReadOnlyList<ChoiceView> Choices);
 
 public sealed record ChoiceView(string Code, string Label);
 

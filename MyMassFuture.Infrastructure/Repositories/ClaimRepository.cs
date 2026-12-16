@@ -10,6 +10,7 @@ namespace MyMassFuture.Infrastructure.Repositories;
 /// <inheritdoc cref="IClaimRepository"/>
 public sealed class ClaimRepository : IClaimRepository
 {
+    private static readonly List<ClaimStatus> SubmittedStatuses = [ClaimStatus.Submitted, ClaimStatus.Delivered, ClaimStatus.Acknowledged];
     private static readonly List<ClaimStatus> OpenStatuses = [ClaimStatus.Draft, ClaimStatus.Submitted, ClaimStatus.Delivered, ClaimStatus.Acknowledged];
     private static readonly List<ClaimStatus> ActiveStatuses = [ClaimStatus.Submitted, ClaimStatus.Delivered, ClaimStatus.Acknowledged];
 
@@ -29,6 +30,15 @@ public sealed class ClaimRepository : IClaimRepository
     public Task<Claim?> GetCurrentAsync(Guid studentId, CancellationToken cancellationToken) =>
         Loaded().Where(c => c.StudentId == studentId && OpenStatuses.Contains(c.Status))
             .OrderByDescending(c => c.LastSavedAt).FirstOrDefaultAsync(cancellationToken);
+
+    public Task<Claim?> FindSubmittedAsync(Guid studentId, CancellationToken cancellationToken) =>
+        _db.Claims.AsNoTracking()
+            .Include(c => c.Institution)
+            .Include(c => c.Program)
+            .Include(c => c.Term)
+            .Where(c => c.StudentId == studentId && SubmittedStatuses.Contains(c.Status))
+            .OrderByDescending(c => c.SubmittedAt)
+            .FirstOrDefaultAsync(cancellationToken);
 
     public Task<Claim?> FindAsync(Guid studentId, string claimNumber, CancellationToken cancellationToken) =>
         Loaded().FirstOrDefaultAsync(c => c.StudentId == studentId && c.ClaimNumber == claimNumber, cancellationToken);
@@ -138,11 +148,14 @@ public sealed class ClaimRepository : IClaimRepository
     public Task<Claim?> FindForConsoleAsync(string claimNumber, CancellationToken cancellationToken) =>
         _db.Claims
             .Include(c => c.Student).ThenInclude(s => s.HighSchool)
+            .Include(c => c.Offer)
             .Include(c => c.Institution)
             .Include(c => c.Program)
             .Include(c => c.Term)
             .Include(c => c.Acknowledgments).ThenInclude(a => a.AcknowledgmentTemplate)
+            .Include(c => c.Consents).ThenInclude(a => a.ConsentTemplate)
             .Include(c => c.Events)
+            .Include(c => c.Deliveries)
             .AsSplitQuery()
             .FirstOrDefaultAsync(c => c.ClaimNumber == claimNumber && c.SubmittedAt != null, cancellationToken);
 

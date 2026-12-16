@@ -1,6 +1,19 @@
+using MyMassFuture.Core.Entities;
+using MyMassFuture.Shared.Enums;
+
 namespace MyMassFuture.Application.Services.OfferFiles;
 
-/// <summary>The offer file layout v1 (03-business-rules.md section 5): its columns, in file order, and the upload limits.</summary>
+/// <summary>
+/// One column of the offer file layout: the field it fills (the target a field mapping names), its default transform, and
+/// whether every row must have it (03-business-rules.md section 5 step 2).
+/// </summary>
+public sealed record OfferFileField(string Column, string TargetEntity, string TargetField, FieldTransform DefaultTransform, bool AlwaysRequired);
+
+/// <summary>
+/// The offer file layout v1 (03-business-rules.md section 5): its columns, in file order, and the upload limits. Rows are
+/// stored and validated by these column names; an uploaded file's own headings reach them through the offer file source's
+/// field mappings (<see cref="OfferFileMapping"/>).
+/// </summary>
 public static class OfferFileLayout
 {
     public const string Sasid = "sasid";
@@ -44,15 +57,33 @@ public static class OfferFileLayout
         OtherGrantAmount,
     ];
 
-    private static readonly HashSet<string> ColumnSet = new(Columns, StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// What each column fills, in file order. A field mapping of the offer file source targets one of these (entity and field);
+    /// the aid columns fill an <see cref="AidItem"/> of their aid type.
+    /// </summary>
+    public static readonly IReadOnlyList<OfferFileField> Fields =
+    [
+        new(Sasid, nameof(Offer), nameof(Offer.StudentId), FieldTransform.None, true),
+        new(InstitutionCode, nameof(Offer), nameof(Offer.InstitutionId), FieldTransform.None, true),
+        new(ProgramCode, nameof(Offer), nameof(Offer.ProgramId), FieldTransform.None, false),
+        new(TermCode, nameof(Offer), nameof(Offer.TermId), FieldTransform.None, true),
+        new(OfferType, nameof(Offer), nameof(Offer.OfferType), FieldTransform.None, true),
+        new(AdditionalStepNote, nameof(Offer), nameof(Offer.AdditionalStepNote), FieldTransform.Trim, false),
+        new(Tuition, nameof(OfferCost), nameof(OfferCost.Tuition), FieldTransform.None, true),
+        new(MandatoryFees, nameof(OfferCost), nameof(OfferCost.MandatoryFees), FieldTransform.None, true),
+        new(Housing, nameof(OfferCost), nameof(OfferCost.Housing), FieldTransform.None, false),
+        new(Meals, nameof(OfferCost), nameof(OfferCost.Meals), FieldTransform.None, false),
+        new(BooksSupplies, nameof(OfferCost), nameof(OfferCost.BooksAndSupplies), FieldTransform.None, false),
+        new(Transportation, nameof(OfferCost), nameof(OfferCost.Transportation), FieldTransform.None, false),
+        new(Personal, nameof(OfferCost), nameof(OfferCost.Personal), FieldTransform.None, false),
+        new(Pell, nameof(AidItem), nameof(AidType.FederalPell), FieldTransform.None, false),
+        new(MassGrantPlus, nameof(AidItem), nameof(AidType.MassGrantPlus), FieldTransform.None, false),
+        new(InstitutionalGrant, nameof(AidItem), nameof(AidType.Institutional), FieldTransform.None, false),
+        new(OtherGrantName, nameof(AidItem), nameof(AidItem.Name), FieldTransform.Trim, false),
+        new(OtherGrantAmount, nameof(AidItem), nameof(AidItem.Amount), FieldTransform.None, false),
+    ];
 
-    /// <summary>True when the header names every column exactly once (any order, any case) and nothing else.</summary>
-    public static bool HeaderMatches(IReadOnlyList<string> header)
-    {
-        ArgumentNullException.ThrowIfNull(header);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return header.Count == Columns.Count && header.All(h => ColumnSet.Contains(h) && seen.Add(h));
-    }
+    private static readonly HashSet<string> ColumnSet = new(Columns, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The row with every layout column (missing ones empty), trimmed, keyed by the column's own name. Unknown keys are dropped.

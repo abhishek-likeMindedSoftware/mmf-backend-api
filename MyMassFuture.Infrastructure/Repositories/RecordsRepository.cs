@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Interfaces.Repositories;
+using MyMassFuture.Application.Models.Records;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Data;
 using MyMassFuture.Shared.Enums;
@@ -9,6 +10,8 @@ namespace MyMassFuture.Infrastructure.Repositories;
 /// <inheritdoc cref="IRecordsRepository"/>
 public sealed class RecordsRepository : IRecordsRepository
 {
+    private const int SasidSuffixLength = 4;
+
     private static readonly List<ClaimStatus> ActiveStatuses = [ClaimStatus.Submitted, ClaimStatus.Delivered, ClaimStatus.Acknowledged];
 
     private readonly MyMassFutureDbContext _db;
@@ -73,10 +76,41 @@ public sealed class RecordsRepository : IRecordsRepository
     public Task<DocumentRequest?> FindDocumentRequestAsync(Guid studentId, Guid requestId, CancellationToken cancellationToken) =>
         _db.DocumentRequests.Include(r => r.Institution).FirstOrDefaultAsync(r => r.Id == requestId && r.StudentId == studentId, cancellationToken);
 
-    public Task<List<DocumentRequest>> GetDocumentRequestsForStaffAsync(Guid? institutionScope, CancellationToken cancellationToken) =>
-        _db.DocumentRequests.AsNoTracking().Include(r => r.Student).Include(r => r.Institution)
-            .Where(r => institutionScope == null || r.InstitutionId == institutionScope)
-            .OrderByDescending(r => r.RequestedAt).ToListAsync(cancellationToken);
+    public IQueryable<DocumentRequestGridSource> DocumentRequestGridRows() =>
+        _db.DocumentRequests.AsNoTracking().Select(r => new DocumentRequestGridSource
+        {
+            Id = r.Id,
+            StudentId = r.StudentId,
+            StudentFirstName = r.Student.FirstName,
+            StudentLastName = r.Student.LastName,
+            StudentPreferredName = r.Student.PreferredName,
+            Sasid = r.Student.Sasid,
+            SasidLast4 = r.Student.Sasid.Length > SasidSuffixLength
+                ? r.Student.Sasid.Substring(r.Student.Sasid.Length - SasidSuffixLength)
+                : r.Student.Sasid,
+            InstitutionId = r.InstitutionId,
+            RequestedBy = r.Institution == null ? DocumentRequestGridSource.DheLabel : r.Institution.ShortName,
+            Title = r.Title,
+            Instructions = r.Instructions,
+            Status = r.Status,
+            DueDate = r.DueDate,
+            RequestedAt = r.RequestedAt,
+            ReturnReason = r.ReturnReason,
+            ReviewedBy = r.ReviewedByUserName,
+            ReviewedAt = r.ReviewedAt,
+            UploadCount = _db.StudentDocuments.Count(d => d.DocumentRequestId == r.Id && !d.IsRemoved),
+            LatestFileName = _db.StudentDocuments
+                .Where(d => d.DocumentRequestId == r.Id && !d.IsRemoved)
+                .OrderByDescending(d => d.UploadedAt)
+                .Select(d => d.FileName)
+                .FirstOrDefault(),
+        });
+
+    public Task<DocumentRequestGridSource?> FindDocumentRequestRowAsync(Guid requestId, Guid? institutionScope, CancellationToken cancellationToken) =>
+        DocumentRequestGridRows().FirstOrDefaultAsync(r => r.Id == requestId && (institutionScope == null || r.InstitutionId == institutionScope), cancellationToken);
+
+    public Task<List<DocumentRequestGridSource>> GetDocumentRequestRowsAsync(Guid studentId, CancellationToken cancellationToken) =>
+        DocumentRequestGridRows().Where(r => r.StudentId == studentId).OrderByDescending(r => r.RequestedAt).ToListAsync(cancellationToken);
 
     public Task<DocumentRequest?> FindDocumentRequestForStaffAsync(Guid requestId, Guid? institutionScope, CancellationToken cancellationToken) =>
         _db.DocumentRequests.Include(r => r.Student).Include(r => r.Institution)
@@ -96,13 +130,15 @@ public sealed class RecordsRepository : IRecordsRepository
     public Task<StudentDocument?> GetLatestUploadAsync(Guid requestId, CancellationToken cancellationToken) =>
         _db.StudentDocuments.AsNoTracking().Where(d => d.DocumentRequestId == requestId && !d.IsRemoved).OrderByDescending(d => d.UploadedAt).FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<Dictionary<Guid, string>> GetLatestUploadNamesAsync(IReadOnlyCollection<Guid> requestIds, CancellationToken cancellationToken)
-    {
-        var ids = requestIds.ToList();
-        var files = await _db.StudentDocuments.AsNoTracking().Where(d => d.DocumentRequestId != null && ids.Contains(d.DocumentRequestId.Value) && !d.IsRemoved)
-            .Select(d => new { RequestId = d.DocumentRequestId!.Value, d.FileName, d.UploadedAt }).ToListAsync(cancellationToken);
-        return files.GroupBy(f => f.RequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(f => f.UploadedAt).First().FileName);
-    }
+    public Task<List<StudentDocument>> GetUploadsAsync(Guid requestId, CancellationToken cancellationToken) =>
+        _db.StudentDocuments.AsNoTracking().Where(d => d.DocumentRequestId == requestId && !d.IsRemoved)
+            .OrderByDescending(d => d.UploadedAt).ToListAsync(cancellationToken);
+
+    public Task<StudentDocument?> FindDocumentForStaffAsync(Guid documentId, Guid? institutionScope, CancellationToken cancellationToken) =>
+        _db.StudentDocuments.AsNoTracking().FirstOrDefaultAsync(
+            d => d.Id == documentId && !d.IsRemoved
+                && (institutionScope == null || (d.DocumentRequest != null && d.DocumentRequest.InstitutionId == institutionScope)),
+            cancellationToken);
 
     public void AddDocument(StudentDocument document) => _db.StudentDocuments.Add(document);
 
@@ -116,9 +152,10 @@ public sealed class RecordsRepository : IRecordsRepository
         _db.MessageThreads.Include(t => t.Institution).Include(t => t.Messages).ThenInclude(m => m.Attachments)
             .FirstOrDefaultAsync(t => t.Id == threadId && t.StudentId == studentId, cancellationToken);
 
-    public Task<List<MessageThread>> GetThreadsForStaffAsync(Guid? institutionScope, CancellationToken cancellationToken) =>
+    public Task<List<MessageThread>> GetThreadsForStaffAsync(Guid? institutionScope, Guid? studentId, CancellationToken cancellationToken) =>
         _db.MessageThreads.AsNoTracking().Include(t => t.Student).Include(t => t.Institution).Include(t => t.Messages)
             .Where(t => institutionScope == null || t.InstitutionId == institutionScope)
+            .Where(t => studentId == null || t.StudentId == studentId)
             .OrderByDescending(t => t.LastMessageAt).ToListAsync(cancellationToken);
 
     public Task<MessageThread?> FindThreadForStaffAsync(Guid threadId, Guid? institutionScope, CancellationToken cancellationToken) =>
@@ -203,7 +240,7 @@ public sealed class RecordsRepository : IRecordsRepository
     public void AddCorrection(ProfileChangeRequest request) => _db.ProfileChangeRequests.Add(request);
 
     public Task<List<LookupValue>> GetLookupValuesAsync(string category, CancellationToken cancellationToken) =>
-        _db.LookupValues.AsNoTracking().Where(l => l.Category == category && l.IsActive).OrderBy(l => l.SortOrder).ToListAsync(cancellationToken);
+        _db.LookupValues.AsNoTracking().Where(l => l.LookupCategory.Code == category && l.IsActive).OrderBy(l => l.SortOrder).ToListAsync(cancellationToken);
 
     public Task<List<InterestArea>> GetInterestAreasAsync(CancellationToken cancellationToken) =>
         _db.InterestAreas.OrderBy(a => a.SortOrder).ToListAsync(cancellationToken);

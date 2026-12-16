@@ -15,6 +15,7 @@ public sealed class StudentGridSource
     public string Sasid { get; init; } = string.Empty;
     public string SasidLast4 { get; init; } = string.Empty;
     public string? Email { get; init; }
+    public string? MobilePhone { get; init; }
     public string HighSchool { get; init; } = string.Empty;
     public string District { get; init; } = string.Empty;
     public int ClassYear { get; init; }

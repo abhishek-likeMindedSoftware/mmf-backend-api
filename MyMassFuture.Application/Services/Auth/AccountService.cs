@@ -72,9 +72,11 @@ public sealed class AccountService : IAccountService
 
         _sessions.ActAs(user, [RoleConstants.Student], new AccountScope(null, null));
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notificationSender.SendEmailAsync(verificationEmail, cancellationToken);
+        var sent = await _notificationSender.SendEmailAsync(verificationEmail, cancellationToken);
 
-        return ServiceResult<RegisterResponse>.Ok(new RegisterResponse(user.Id, EmailVerificationRequired: true), "Check your email to confirm your account.");
+        return ServiceResult<RegisterResponse>.Ok(
+            new RegisterResponse(user.Id, EmailVerificationRequired: true),
+            sent.Sent ? "Check your email to confirm your account." : "Your account was created, but we could not send the confirmation email. Contact DHE for help.");
     }
 
     public async Task<ServiceResult<AuthSession<MeDto>>> RegisterGuardianAsync(GuardianRegisterRequest request, CancellationToken cancellationToken)

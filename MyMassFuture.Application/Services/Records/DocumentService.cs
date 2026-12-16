@@ -144,6 +144,22 @@ public sealed class DocumentService : IDocumentService
         }
     }
 
+    public async Task<ServiceResult<FileLinkDto>> LinkAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        if (_currentUser.StudentId is not { } studentId) return ServiceResult<FileLinkDto>.Forbidden();
+        var document = await _records.FindDocumentAsync(studentId, documentId, cancellationToken);
+        if (document is null) return ServiceResult<FileLinkDto>.NotFound("We could not find that file.");
+        try
+        {
+            var url = await _storage.CreateReadUrlAsync(document.StorageKey, document.FileName, document.ContentType, cancellationToken);
+            return ServiceResult<FileLinkDto>.Ok(new FileLinkDto(url?.AbsoluteUri, document.FileName));
+        }
+        catch (FileNotFoundException)
+        {
+            return ServiceResult<FileLinkDto>.NotFound("That file is no longer available.");
+        }
+    }
+
     /// <summary>The first bytes of a PDF, PNG or JPEG. A renamed file fails this check.</summary>
     internal static bool SignatureMatches(ReadOnlySpan<byte> b, string extension) => extension switch
     {

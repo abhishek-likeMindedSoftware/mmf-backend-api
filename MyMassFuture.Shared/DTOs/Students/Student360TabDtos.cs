@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using MyMassFuture.Shared.DTOs.Auth;
 using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Shared.DTOs.Profiles;
+using MyMassFuture.Shared.DTOs.Records;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Shared.DTOs.Students;
@@ -97,6 +98,13 @@ public sealed class UpdateStudentContactRequest
     [Required]
     public string Reason { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// <c>GET /api/console/students/{id}/tasks-documents</c>: the student's checklist (as the portal shows it), the files they and
+/// DHE added, and the document requests made of them, newest first.
+/// </summary>
+public sealed record StudentTasksDocumentsTabDto(
+    IReadOnlyList<TaskDto> Tasks, IReadOnlyList<StudentDocumentDto> Documents, IReadOnlyList<ConsoleDocumentRequestDto> Requests);
 
 /// <summary>Column limits of the student contact fields (StudentConfiguration).</summary>
 public static class StudentContactLimits

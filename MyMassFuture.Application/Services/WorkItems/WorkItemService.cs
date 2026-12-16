@@ -4,6 +4,7 @@ using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Models.WorkItems;
 using MyMassFuture.Application.Services.Grid;
 using MyMassFuture.Application.Services.OfferFiles;
+using MyMassFuture.Application.Services.Students;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Common;
@@ -27,6 +28,8 @@ public sealed class WorkItemService : IWorkItemService
     public const string ActionLink = "LinkToStudent";
     public const string ActionSearchStudents = "SearchStudents";
     public const string ActionFix = "Fix";
+    public const string ActionApproveCorrection = "ApproveCorrection";
+    public const string ActionRejectCorrection = "RejectCorrection";
 
     private const string ResolvedReason = "The item is resolved.";
     private const int SasidSuffixLength = 4;
@@ -58,6 +61,7 @@ public sealed class WorkItemService : IWorkItemService
     private readonly IStudentRepository _students;
     private readonly ILinkingRepository _linking;
     private readonly IOfferFileRepository _offerFiles;
+    private readonly ICorrectionRepository _corrections;
     private readonly IAccountRepository _accounts;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
@@ -70,6 +74,7 @@ public sealed class WorkItemService : IWorkItemService
         IStudentRepository students,
         ILinkingRepository linking,
         IOfferFileRepository offerFiles,
+        ICorrectionRepository corrections,
         IAccountRepository accounts,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
@@ -81,6 +86,7 @@ public sealed class WorkItemService : IWorkItemService
         _students = students;
         _linking = linking;
         _offerFiles = offerFiles;
+        _corrections = corrections;
         _accounts = accounts;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
@@ -233,7 +239,7 @@ public sealed class WorkItemService : IWorkItemService
             ResolutionNote = row.ResolutionNote,
             ResolvedAt = row.ResolvedAt,
             ResolvedBy = row.ResolvedBy,
-            Actions = ActionsFor(row, card?.LinkStatus, related.Fixable),
+            Actions = ActionsFor(row, card?.LinkStatus, related.Fixable, (related.Dto as CorrectionRelatedDto)?.Correction),
         });
     }
 
@@ -259,12 +265,15 @@ public sealed class WorkItemService : IWorkItemService
                 var fixable = file.Status == OfferFileStatus.Validated
                     && (OfferFileValidator.IsFailed(record.Status) || record.Status == RecordStatus.Fixed);
                 return (new OfferFileRecordRelatedDto(file.Id, file.Version, OfferFileGrids.ToRecord(record)), fixable);
+            case WorkItemFactory.CorrectionEntity:
+                var correction = (await _query.ToListAsync(_corrections.GridRows().Where(c => c.Id == relatedId), cancellationToken)).FirstOrDefault();
+                return correction is null ? (null, null) : (new CorrectionRelatedDto(CorrectionService.ToDto(correction, canResolve: true)), null);
             default:
                 return (null, null);
         }
     }
 
-    private IReadOnlyList<ActionStateDto> ActionsFor(WorkItemGridSource row, LinkStatus? studentStatus, bool? fixable)
+    private IReadOnlyList<ActionStateDto> ActionsFor(WorkItemGridSource row, LinkStatus? studentStatus, bool? fixable, CorrectionDto? correction)
     {
         var open = row.Status != WorkItemStatus.Resolved;
         var mine = row.AssignedToId is not null && row.AssignedToId == _currentUser.UserId;
@@ -289,6 +298,12 @@ public sealed class WorkItemService : IWorkItemService
             case WorkItemType.OfferFileError when fixable is not null:
                 actions.Add(new(ActionFix, open && fixable.Value,
                     !open ? ResolvedReason : fixable.Value ? null : "The file is published. Fix the row in a new file version."));
+                break;
+            case WorkItemType.ProfileCorrection when correction is not null:
+                // Approve and Reject resolve the item too; their state is the correction's.
+                var approve = correction.Actions.First(a => a.Action == CorrectionService.ActionApprove);
+                actions.Add(new(ActionApproveCorrection, approve.Allowed, approve.Reason));
+                actions.Add(new(ActionRejectCorrection, approve.Allowed, approve.Reason));
                 break;
         }
 

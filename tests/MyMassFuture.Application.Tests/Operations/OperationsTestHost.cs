@@ -1,8 +1,23 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using MyMassFuture.Application.Services;
+using MyMassFuture.Application.Services.Audit;
+using MyMassFuture.Application.Services.Reports;
+using MyMassFuture.Application.Services.Reports.Builder;
+using MyMassFuture.Application.Services.Auth;
+using MyMassFuture.Application.Services.DataSources;
+using MyMassFuture.Application.Services.Deliveries;
+using MyMassFuture.Application.Services.DocumentTemplates;
+using MyMassFuture.Application.Services.Demo;
+using MyMassFuture.Application.Tests.Auth;
+using MyMassFuture.Infrastructure.Seeding;
+using MyMassFuture.Shared.DTOs;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Services.Grid;
 using MyMassFuture.Application.Services.Linking;
 using MyMassFuture.Application.Services.OfferFiles;
+using MyMassFuture.Application.Services.Offers;
 using MyMassFuture.Application.Services.Reference;
 using MyMassFuture.Application.Services.Students;
 using MyMassFuture.Application.Services.WorkItems;
@@ -25,14 +40,59 @@ internal sealed class OperationsTestHost : IDisposable
 {
     public SqliteTestDb Db { get; } = new();
 
+    public const string PortalUrl = "https://portal.test.example";
+    public const string ConsoleUrl = "https://console.test.example";
+
     public InMemoryFileStorage Storage { get; } = new();
 
     public void Dispose() => Db.Dispose();
 
-    public async Task SeedAsync()
+    public async Task SeedAsync(bool demoDeliveries = false)
     {
         await using var db = Db.NewContext();
-        await SeedTestHost.Seeder(db, Db.AuditContext, Db.Clock, SeedTestHost.Settings()).SeedAsync();
+        await SeedTestHost.Seeder(db, Db.AuditContext, Db.Clock, SeedTestHost.Settings(demoDeliveries: demoDeliveries)).SeedAsync();
+    }
+
+    /// <summary>The delivery service over a new context; records go to <paramref name="sender"/>.</summary>
+    public async Task<T> Deliveries<T>(FakeCurrentUser user, FakeDeliverySender sender, Func<IDeliveryService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var service = new DeliveryService(
+            new DeliveryRepository(context), new ClaimRepository(context), ClaimServices.Dispatcher(context, user, Db.Clock, Db.AuditContext, sender),
+            Grid(context), new EfGridQueryExecutor(), new UnitOfWork(context), user, Db.Clock);
+        return await act(service);
+    }
+
+    /// <summary>The data source service over a new context, with the delivery runner sending to <paramref name="sender"/>.</summary>
+    public async Task<T> DataSources<T>(FakeCurrentUser user, FakeDeliverySender sender, Func<IDataSourceService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var deliveries = new DeliveryRepository(context);
+        var runner = new InstitutionDeliveryRunner(deliveries, ClaimServices.Dispatcher(context, user, Db.Clock, Db.AuditContext, sender), Db.Clock);
+        var service = new DataSourceService(
+            new DataSourceRepository(context), [runner], new UnitOfWork(context), user, Db.AuditContext, Db.Clock);
+        return await act(service);
+    }
+
+    /// <summary>A college user of the persona's college (Dana: Salem State).</summary>
+    public async Task<FakeCurrentUser> InstitutionUserAsync(string persona = "dana")
+    {
+        var email = DemoPersonas.All.Single(p => p.Key == persona).Email;
+        var user = await Query(db => db.AppUsers.SingleAsync(u => u.Email == email));
+        return new FakeCurrentUser
+        {
+            IsAuthenticated = true,
+            UserId = user.Id,
+            UserName = user.UserName,
+            Email = user.Email,
+            Roles = [RoleConstants.InstitutionUser],
+            App = AppNames.Console,
+            InstitutionId = user.InstitutionId,
+            ActorType = ActorType.Institution,
+            ActorId = $"institution:{user.UserName}",
+        };
     }
 
     /// <summary>A staff persona with its real account id, so assignments and audit rows point at a seeded user.</summary>
@@ -77,7 +137,7 @@ internal sealed class OperationsTestHost : IDisposable
         await using var context = Db.NewContext();
         var workItems = new WorkItemRepository(context);
         var service = new OfferFileService(
-            new OfferFileRepository(context), new ReferenceRepository(context), workItems, new WorkItemFactory(workItems, Db.Clock),
+            new OfferFileRepository(context), new DataSourceRepository(context), new ReferenceRepository(context), workItems, new WorkItemFactory(workItems, Db.Clock),
             Storage, new UnitOfWork(context), user, Db.Clock, Grid(context));
         return await act(service);
     }
@@ -88,7 +148,7 @@ internal sealed class OperationsTestHost : IDisposable
         await using var context = Db.NewContext();
         var service = new WorkItemService(
             new WorkItemRepository(context), new StudentRepository(context), new LinkingRepository(context), new OfferFileRepository(context),
-            new AccountRepository(context), new UnitOfWork(context), user, Db.Clock, Grid(context), new EfGridQueryExecutor());
+            new CorrectionRepository(context), new AccountRepository(context), new UnitOfWork(context), user, Db.Clock, Grid(context), new EfGridQueryExecutor());
         return await act(service);
     }
 
@@ -112,13 +172,95 @@ internal sealed class OperationsTestHost : IDisposable
         return await act(service);
     }
 
+    /// <summary>The signing settings of the test tokens; "View as student" tokens are checked against them.</summary>
+    public static readonly JwtSettings Jwt = new()
+    {
+        Key = "unit-test-signing-key-0123456789-abcdefghij",
+        Issuer = "MyMassFuture",
+        Audience = "MyMassFuture.Apps",
+    };
+
+    /// <summary>Resend confirmation and View as student; emails go to <paramref name="email"/>.</summary>
+    public async Task<T> Actions<T>(FakeCurrentUser user, INotificationSender email, Func<IStudentActionService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var service = new StudentActionService(
+            new StudentRepository(context), new ClaimRepository(context), new EmailComposer(new ContentRepository(context)), email,
+            new TokenService(Options.Create(Jwt), Db.Clock),
+            Options.Create(new AppLinkSettings { PortalUrl = ClaimServices.PortalUrl, ConsoleUrl = "https://console.example.test" }),
+            new UnitOfWork(context), user, Db.AuditContext, Db.Clock, NullLogger<StudentActionService>.Instance);
+        return await act(service);
+    }
+
+    /// <summary>The Audit Log grid over a new context.</summary>
+    public async Task<T> Audit<T>(FakeCurrentUser user, Func<IAuditService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        return await act(new AuditService(new AuditRepository(context), Grid(context), user));
+    }
+
+    /// <summary>The standard reports over a new context.</summary>
+    public async Task<T> Reports<T>(FakeCurrentUser user, Func<IReportService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        return await act(new ReportService(
+            new ReportRepository(context), new OverviewRepository(context), new ReferenceRepository(context), SavedReports(context, user),
+            new UnitOfWork(context), user, Db.AuditContext, Db.Clock));
+    }
+
+    /// <summary>The report builder over a new context.</summary>
+    public async Task<T> Builder<T>(FakeCurrentUser user, Func<IReportBuilderService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        return await act(new ReportBuilderService(Catalog(context), new EfGridQueryExecutor(), new UnitOfWork(context), user, Db.AuditContext, Db.Clock));
+    }
+
+    /// <summary>Saved reports over a new context.</summary>
+    public async Task<T> Saved<T>(FakeCurrentUser user, Func<ISavedReportService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        return await act(SavedReports(context, user));
+    }
+
+    private SavedReportService SavedReports(TestDbContext context, FakeCurrentUser user) =>
+        new(new SavedReportRepository(context), Catalog(context), new UnitOfWork(context), user);
+
+    private ReportDatasetCatalog Catalog(TestDbContext context) =>
+        new(new StudentRepository(context), new OfferFileRepository(context), new ClaimRepository(context), new DeliveryRepository(context),
+            new WorkItemRepository(context), Db.Clock);
+
     public async Task<T> Tabs<T>(FakeCurrentUser user, Func<IStudent360Service, Task<T>> act)
     {
         Db.CurrentUser = user;
         await using var context = Db.NewContext();
         var service = new Student360Service(
             new StudentRepository(context), new OfferFileRepository(context), new ProfileRepository(context), new ReferenceRepository(context),
-            new UnitOfWork(context), user, Db.AuditContext, Db.Clock, Grid(context));
+            new RecordsRepository(context), new UnitOfWork(context), user, Db.AuditContext, Db.Clock, Grid(context));
+        return await act(service);
+    }
+
+    public async Task<T> Corrections<T>(FakeCurrentUser user, Func<ICorrectionService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var service = new CorrectionService(
+            new CorrectionRepository(context), new StudentRepository(context), new RecordsRepository(context), new UnitOfWork(context), user,
+            Db.AuditContext, Db.Clock, Grid(context), new EfGridQueryExecutor());
+        return await act(service);
+    }
+
+    public async Task<T> ConsoleOffers<T>(FakeCurrentUser user, Func<IConsoleOfferService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var service = new ConsoleOfferService(
+            new OfferFileRepository(context), new RecordsRepository(context), new UnitOfWork(context), user, Db.AuditContext, Db.Clock, Grid(context),
+            new EfGridQueryExecutor());
         return await act(service);
     }
 
@@ -129,6 +271,26 @@ internal sealed class OperationsTestHost : IDisposable
         var service = new ReferenceDataService(
             new ReferenceDataRepository(context), new EfGridQueryExecutor(), Grid(context), new UnitOfWork(context), user, Db.AuditContext);
         return await act(service);
+    }
+
+    public async Task<T> DocumentTemplates<T>(FakeCurrentUser user, IDocumentRenderer renderer, Func<IDocumentTemplateService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var service = new DocumentTemplateService(
+            new DocumentTemplateRepository(context), new MergeSourceRepository(context), new ReferenceRepository(context), renderer, Storage, new UnitOfWork(context), user, Db.Clock,
+            Options.Create(new AppLinkSettings { PortalUrl = PortalUrl, ConsoleUrl = ConsoleUrl }), NullLogger<DocumentTemplateService>.Instance);
+        return await act(service);
+    }
+
+    /// <summary>The Demo menu (outbox and Reset demo) over a new context; <paramref name="demoEnabled"/> is the Demo:Enabled switch.</summary>
+    public async Task<T> Demo<T>(FakeCurrentUser user, Func<IDemoService, Task<T>> act, bool demoEnabled = true)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        return await act(new DemoService(
+            new OutboxRepository(context), new DemoResetter(context, Db.AuditContext, Db.Clock, NullLogger<DemoResetter>.Instance),
+            new FakeAppEnvironment { DemoEnabled = demoEnabled }, user, Db.AuditContext, Db.Clock, Grid(context)));
     }
 
     public GridService Grid(TestDbContext context) => new(new EfGridQueryExecutor(), Db.AuditContext, new UnitOfWork(context), Db.Clock);

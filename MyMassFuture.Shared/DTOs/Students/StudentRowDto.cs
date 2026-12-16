@@ -10,6 +10,8 @@ public sealed class StudentRowDto
     public string FirstName { get; init; } = string.Empty;
     public string? PreferredName { get; init; }
     public string SasidLast4 { get; init; } = string.Empty;
+    public string? Email { get; init; }
+    public string? MobilePhone { get; init; }
     public string HighSchool { get; init; } = string.Empty;
     public string District { get; init; } = string.Empty;
     public int ClassYear { get; init; }

@@ -18,6 +18,8 @@ public sealed class WorkItemFactory
     /// <summary>The <c>RelatedEntityName</c> values the work item detail knows how to show.</summary>
     public const string LinkAttemptEntity = nameof(LinkAttempt);
     public const string OfferFileRecordEntity = nameof(OfferFileRecord);
+    public const string DeliveryEntity = nameof(Delivery);
+    public const string CorrectionEntity = nameof(ProfileChangeRequest);
 
     private readonly IWorkItemRepository _items;
     private readonly IClock _clock;
@@ -67,6 +69,13 @@ public sealed class WorkItemFactory
 
     public static string LinkedElsewhereSummary(string firstName, string lastName) =>
         $"{firstName} {lastName} matches a record already linked to a different account";
+
+    public static string DeliveryFailedSummary(string claimNumber, string college, int attempts, string? lastError) =>
+        $"Claim {claimNumber} could not be sent to {college} after {attempts} {(attempts == 1 ? "attempt" : "attempts")}"
+        + (string.IsNullOrWhiteSpace(lastError) ? string.Empty : $": {lastError}");
+
+    public static string NoChannelSummary(string claimNumber, string college, bool withdrawal) =>
+        $"{(withdrawal ? "The withdrawal of claim" : "Claim")} {claimNumber} was not sent: {college} has no active delivery channel";
 
     public static string OfferFileErrorSummary(int failedRows, int version, int firstRow, int claimedThatDiffer)
     {

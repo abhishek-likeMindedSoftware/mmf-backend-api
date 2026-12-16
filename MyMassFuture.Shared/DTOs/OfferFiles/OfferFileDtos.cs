@@ -1,4 +1,5 @@
 using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.DTOs.Offers;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Shared.DTOs.OfferFiles;
@@ -74,7 +75,7 @@ public sealed record PublishPreviewDto(
     int? SupersedesVersion);
 
 /// <summary>An offer in console lists (DHE_CONSOLE_PLAN.md section 8.2, <c>ConsoleOfferRowDto</c>).</summary>
-public sealed class ConsoleOfferRowDto
+public class ConsoleOfferRowDto
 {
     public Guid Id { get; init; }
     public StudentRef Student { get; init; } = new(Guid.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
@@ -88,4 +89,22 @@ public sealed class ConsoleOfferRowDto
     public int EstimatedNetCost { get; init; }
     public int FileVersion { get; init; }
     public DateTime IssuedAt { get; init; }
+}
+
+/// <summary><c>GET /api/console/offers/{id}</c>: the offer with its cost lines, aid, the claim on it and Withdraw.</summary>
+public sealed class ConsoleOfferDetailDto : ConsoleOfferRowDto
+{
+    /// <summary>The offer file version that loaded it, for the link to the file.</summary>
+    public Guid OfferFileId { get; init; }
+    public string? AdditionalStepNote { get; init; }
+
+    /// <summary>Whole dollars, sample figures.</summary>
+    public OfferCostDto Costs { get; init; } = new(0, 0, null, null, 0, 0, 0, 0, 0, 0, true);
+    public IReadOnlyList<AidItemDto> Aid { get; init; } = [];
+
+    /// <summary>The claim on this offer that is not withdrawn, or null.</summary>
+    public string? ClaimNumber { get; init; }
+
+    /// <summary>Withdraw, with the reason when the caller cannot use it now.</summary>
+    public IReadOnlyList<ActionStateDto> Actions { get; init; } = [];
 }

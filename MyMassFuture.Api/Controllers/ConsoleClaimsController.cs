@@ -47,4 +47,11 @@ public sealed class ConsoleClaimsController : ApiControllerBase
     [Authorize(Policy = PolicyConstants.InstitutionUser)]
     public async Task<ActionResult<ApiResponse<ConsoleClaimDetailDto>>> Acknowledge(string claimNumber, CancellationToken cancellationToken) =>
         FromResult(await _claims.AcknowledgeAsync(claimNumber, cancellationToken));
+
+    /// <summary>A Program Administrator withdraws the claim for the student, with a withdraw reason and an audit reason.</summary>
+    [HttpPost("{claimNumber}/withdraw")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<ConsoleClaimDetailDto>>> Withdraw(
+        string claimNumber, [FromBody] WithdrawOnBehalfRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _claims.WithdrawAsync(claimNumber, request, cancellationToken));
 }

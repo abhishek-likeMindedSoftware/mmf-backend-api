@@ -7,6 +7,8 @@
     <PackageReference Include="AutoMapper" Version="15.1.4" />
     <!-- Grid exports to XLSX; the same version as axcces-manager. -->
     <PackageReference Include="ClosedXML" Version="0.105.0" />
+    <!-- Content block Markdown to HTML for the console preview (and the portal later); raw HTML is turned off. -->
+    <PackageReference Include="Markdig" Version="0.41.3" />
     <!-- PasswordHasher<T> (as axcces-manager), without the ASP.NET Identity stores or tables. -->
     <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
     <!-- Access tokens for TokenService; the same version the API's JWT bearer handler validates with. -->

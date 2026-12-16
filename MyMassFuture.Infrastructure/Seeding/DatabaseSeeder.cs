@@ -41,8 +41,8 @@ public enum SeedOutcome
 /// <summary>
 /// Loads the demo data when <c>Seed:Enabled</c> is true (06-seed-data.md, MASTER_PLAN.md section 13), in stages that each run
 /// only when their tables are empty: the base stage (reference data, content, accounts, the class of 2027 and the profile
-/// templates), then the offer files with their offers (B5), then the work queue (B6). A database seeded before a stage existed
-/// gets just the new stages. One run is one transaction, so a failure adds nothing. Every row is audited with the reason
+/// templates), then the offer files with their offers (B5), then the work queue (B6), then the DOCX document templates, then the data sources (C7). A database seeded before a stage existed
+/// gets just the new stages, and small repairs bring older base data up to date (persona accounts, the <c>claim_next_steps</c> history). One run is one transaction, so a failure adds nothing. Every row is audited with the reason
 /// <see cref="AuditReason"/>, as the system, or as the staff persona the demo says did it.
 /// </summary>
 public sealed class DatabaseSeeder
@@ -60,6 +60,7 @@ public sealed class DatabaseSeeder
     private readonly IPasswordHasher<AppUser> _passwordHasher;
     private readonly IClock _clock;
     private readonly IFileStorage _storage;
+    private readonly IDocumentRenderer _renderer;
     private readonly IHostEnvironment _environment;
     private readonly SeedSettings _settings;
     private readonly ILogger<DatabaseSeeder> _logger;
@@ -70,6 +71,7 @@ public sealed class DatabaseSeeder
         IPasswordHasher<AppUser> passwordHasher,
         IClock clock,
         IFileStorage storage,
+        IDocumentRenderer renderer,
         IHostEnvironment environment,
         IOptions<SeedSettings> settings,
         ILogger<DatabaseSeeder> logger)
@@ -79,6 +81,7 @@ public sealed class DatabaseSeeder
         _passwordHasher = passwordHasher;
         _clock = clock;
         _storage = storage;
+        _renderer = renderer;
         _environment = environment;
         _settings = settings.Value;
         _logger = logger;
@@ -118,6 +121,11 @@ public sealed class DatabaseSeeder
         var needsClaimForm = needsBase || await ClaimFormSeed.IsNeededAsync(_db, cancellationToken);
         var needsImages = needsBase || await InstitutionImageSeed.IsNeededAsync(_db, cancellationToken);
         var needsRecords = needsBase || needsOffers || await RecordsSeed.IsNeededAsync(_db, cancellationToken);
+        var needsDocumentTemplates = needsBase || !await _db.DocumentTemplates.IgnoreQueryFilters().AnyAsync(cancellationToken);
+        var needsCorrections = needsBase || needsWorkItems || await CorrectionSeed.IsNeededAsync(_db, cancellationToken);
+        var needsDeliveries = _settings.DemoDeliveries && (needsBase || await DeliverySeed.IsNeededAsync(_db, cancellationToken));
+        var needsDataSources = needsBase || await DataSourceSeed.IsNeededAsync(_db, cancellationToken);
+        var needsSavedReports = needsBase || await SavedReportSeed.IsNeededAsync(_db, cancellationToken);
 
         // Every run checks the password: the persona accounts always sign in with the current Seed:DemoPassword.
         var demoPassword = _settings.DemoPassword ?? string.Empty;
@@ -138,6 +146,8 @@ public sealed class DatabaseSeeder
 
         _logger.LogInformation("Loading the demo data from {DataDirectory}.", dataDirectory);
         var personasChanged = 0;
+        var contentRepaired = false;
+        var templatesAdded = false;
         var strategy = _db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async ct =>
         {
@@ -145,6 +155,8 @@ public sealed class DatabaseSeeder
             _db.ChangeTracker.Clear();
             await using var transaction = await _db.Database.BeginTransactionAsync(ct);
             personasChanged = 0;
+            contentRepaired = false;
+            templatesAdded = false;
             if (needsBase)
             {
                 await LoadAsync(dataDirectory, demoPassword, ct);
@@ -152,6 +164,9 @@ public sealed class DatabaseSeeder
             else
             {
                 personasChanged = await new PersonaAccountSeed(_db, _passwordHasher, _logger, _clock.UtcNow).SyncAsync(demoPassword, ct);
+                await SaveAsync(ct);
+                contentRepaired = await ContentSeed.RepairClaimNextStepsHistoryAsync(_db, SaveAsync, _clock.UtcNow, ct);
+                templatesAdded = await ContentSeed.AddMissingEmailTemplatesAsync(_db, _clock.UtcNow, ct);
                 await SaveAsync(ct);
             }
 
@@ -183,17 +198,52 @@ public sealed class DatabaseSeeder
                 await new WorkItemSeed(_db, _clock.EasternToday).AddAsync(SaveAsync, ct);
             }
 
+            if (needsCorrections)
+            {
+                await CorrectionSeed.AddAsync(_db, _clock.EasternToday, SaveAsync, ct);
+            }
+
             if (needsRecords)
             {
                 await RecordsSeed.AddAsync(_db, _clock.UtcNow, ct);
             }
 
+            if (needsDocumentTemplates)
+            {
+                await DocumentTemplateSeed.AddAsync(_db, _renderer, _storage, _clock.UtcNow, ct);
+                await SaveAsync(ct);
+            }
+
+            if (needsDeliveries)
+            {
+                await new DeliverySeed(_db, _clock).AddAsync(SaveAsync, ct);
+            }
+
+            // After the offer files and deliveries: the run history is built from them.
+            if (needsDataSources)
+            {
+                await DataSourceSeed.AddAsync(_db, _clock.UtcNow, ct);
+                await SaveAsync(ct);
+            }
+
+            if (needsSavedReports)
+            {
+                await SavedReportSeed.AddAsync(_db, ct);
+                await SaveAsync(ct);
+            }
+
             await transaction.CommitAsync(ct);
         }, cancellationToken);
 
-        if (!needsBase && !needsOffers && !needsWorkItems && !needsProfiles && !needsClaimForm && !needsImages && !needsRecords)
+        if (!needsBase && !needsOffers && !needsWorkItems && !needsCorrections && !needsProfiles && !needsClaimForm && !needsImages && !needsRecords && !needsDocumentTemplates && !needsDeliveries && !needsDataSources && !needsSavedReports)
         {
-            if (personasChanged == 0)
+            if (contentRepaired)
+            {
+                _logger.LogInformation("The content block {Key} was given its version history (version 1 Retired, version 2 Published).",
+                    ContentBlockKeys.ClaimNextSteps);
+            }
+
+            if (personasChanged == 0 && !contentRepaired && !templatesAdded)
             {
                 _logger.LogInformation("The database already holds the demo data and every persona account is ready, so the seed changed nothing.");
                 return SeedOutcome.AlreadySeeded;

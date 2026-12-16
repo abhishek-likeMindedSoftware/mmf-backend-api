@@ -82,6 +82,20 @@ public sealed class OfferFileRepository : IOfferFileRepository
     public Task<OfferFileRecordGridSource?> GetRecordRowAsync(Guid recordId, CancellationToken cancellationToken) =>
         RecordRows(_db.OfferFileRecords.AsNoTracking().Where(r => r.Id == recordId)).FirstOrDefaultAsync(cancellationToken);
 
+    public Task<Offer?> FindOfferAsync(Guid offerId, bool forUpdate, CancellationToken cancellationToken) =>
+        (forUpdate ? _db.Offers : _db.Offers.AsNoTracking())
+            .Include(o => o.Cost)
+            .Include(o => o.AidItems)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(o => o.Id == offerId, cancellationToken);
+
+    public Task<string?> GetActiveClaimNumberAsync(Guid offerId, CancellationToken cancellationToken) =>
+        _db.Claims.AsNoTracking()
+            .Where(c => c.OfferId == offerId && c.Status != ClaimStatus.Withdrawn)
+            .OrderByDescending(c => c.CreatedAt)
+            .Select(c => c.ClaimNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public Task<OfferFile?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         _db.OfferFiles.FirstOrDefaultAsync(f => f.Id == id, cancellationToken);
 

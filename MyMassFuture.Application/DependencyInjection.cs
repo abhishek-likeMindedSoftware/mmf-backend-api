@@ -24,11 +24,14 @@ public static class DependencyInjection
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IDemoAuthService, DemoAuthService>();
         services.AddScoped<IEmailComposer, EmailComposer>();
+        services.AddScoped<IStudentEmails, StudentEmails>();
+        services.AddScoped<IInvitationService, Services.Students.InvitationService>();
 
         // Profile templates (B7a).
         services.AddScoped<IProfileTemplateService, Services.Profiles.ProfileTemplateService>();
         services.AddScoped<IProfileLibraryService, Services.Profiles.ProfileLibraryService>();
         services.AddScoped<IConsoleLookupService, ConsoleLookupService>();
+        services.AddScoped<IOverviewService, Services.Overview.OverviewService>();
         services.AddScoped<IGridService, Services.Grid.GridService>();
         services.AddScoped<IStudentGridService, Services.Students.StudentGridService>();
         services.AddScoped<IUserGridService, Services.Users.UserGridService>();
@@ -44,12 +47,26 @@ public static class DependencyInjection
         services.AddScoped<IClaimService, Services.Claims.ClaimService>();
         services.AddScoped<IClaimCollegeFormService, Services.Claims.ClaimCollegeFormService>();
         services.AddScoped<IConsoleClaimService, Services.Claims.ConsoleClaimService>();
+
+        // Deliveries to the colleges (B11/C6): queued with the claim and sent right after it saves (no background worker yet).
+        services.AddScoped<IDeliveryDispatcher, Services.Deliveries.DeliveryDispatcher>();
+        services.AddScoped<IDeliveryService, Services.Deliveries.DeliveryService>();
+        services.AddScoped<IDataSourceRunner, Services.DataSources.InstitutionDeliveryRunner>();
+        services.AddScoped<IDataSourceService, Services.DataSources.DataSourceService>();
         services.AddScoped<IGuardianAccessService, Services.Family.GuardianAccessService>();
         services.AddScoped<IFamilyService, Services.Family.FamilyService>();
         services.AddScoped<IClaimFormService, Services.ClaimForms.ClaimFormService>();
         services.AddScoped<ILinkingService, Services.Linking.LinkingService>();
         services.AddScoped<IStudentRecordService, Services.Students.StudentRecordService>();
+        services.AddScoped<IStudentActionService, Services.Students.StudentActionService>();
+        services.AddScoped<IAuditService, Services.Audit.AuditService>();
+        services.AddScoped<IReportService, Services.Reports.ReportService>();
+        services.AddScoped<Services.Reports.Builder.ReportDatasetCatalog>();
+        services.AddScoped<IReportBuilderService, Services.Reports.Builder.ReportBuilderService>();
+        services.AddScoped<ISavedReportService, Services.Reports.Builder.SavedReportService>();
         services.AddScoped<IStudent360Service, Services.Students.Student360Service>();
+        services.AddScoped<ICorrectionService, Services.Students.CorrectionService>();
+        services.AddScoped<IConsoleOfferService, Services.Offers.ConsoleOfferService>();
 
         // The student's own records: home, checklist, documents, messages, notifications and profile.
         services.AddScoped<IPortalHomeService, Services.Records.PortalHomeService>();
@@ -58,6 +75,7 @@ public static class DependencyInjection
         services.AddScoped<IMessageService, Services.Records.MessageService>();
         services.AddScoped<IConsoleMessageService, Services.Records.ConsoleMessageService>();
         services.AddScoped<IConsoleDocumentService, Services.Records.ConsoleDocumentService>();
+        services.AddScoped<IDemoService, Services.Demo.DemoService>();
         services.TryAddSingleton<IMessageNotifier, NullMessageNotifier>();
         services.AddScoped<INotificationService, Services.Records.NotificationService>();
         services.AddScoped<IProfileService, Services.Records.ProfileService>();
@@ -65,6 +83,13 @@ public static class DependencyInjection
 
         // Reference data (C8).
         services.AddScoped<IReferenceDataService, Services.Reference.ReferenceDataService>();
+        services.AddScoped<IProgramSettingsService, Services.Reference.ProgramSettingsService>();
+
+        // Document templates (DOCX letters rendered with DevExpress behind IDocumentRenderer).
+        services.AddScoped<IDocumentTemplateService, Services.DocumentTemplates.DocumentTemplateService>();
+
+        // Content blocks, acknowledgments, consents and email templates (C8 content).
+        services.AddScoped<IContentService, Services.Content.ContentService>();
 
         return services;
     }

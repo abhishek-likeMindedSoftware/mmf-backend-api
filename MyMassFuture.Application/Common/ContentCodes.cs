@@ -25,9 +25,13 @@ public static class ConsentCodes
     public const string GuardianConsent = "GUARDIAN_CONSENT";
 }
 
-/// <summary><c>LookupValue.Category</c> values (02-data-model.md section 1, LookupValue).</summary>
+/// <summary>
+/// The <c>LookupCategory</c> codes the code refers to (02-data-model.md section 1). The lists themselves, their names and
+/// whether they are active are data in the LookupCategories table; staff add new ones in Reference Data.
+/// </summary>
 public static class LookupCategories
 {
+    // System lists: the code depends on them (LookupCategory.IsSystem), so they stay active.
     public const string Priority = "Priority";
     public const string Relationship = "Relationship";
     public const string Language = "Language";
@@ -40,35 +44,6 @@ public static class LookupCategories
     public const string InterestArea = "InterestArea";
     public const string UmlOrientation = "UmlOrientation";
     public const string CollegePriority = "CollegePriority";
-
-    private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
-    {
-        [Priority] = "Priorities",
-        [Relationship] = "Relationships",
-        [Language] = "Languages",
-        [WithdrawReason] = "Withdraw reasons",
-        [CorrectionReason] = "Correction reasons",
-        [SupportNeeds] = "Support needs",
-        [ContactTime] = "Contact times",
-        [InterestArea] = "Interest areas",
-        [UmlOrientation] = "UMass Lowell orientation dates",
-        [CollegePriority] = "College priorities",
-    };
-
-    /// <summary>Every known list, the ones staff can add values to in Reference Data.</summary>
-    public static bool IsKnown(string category) => Names.ContainsKey(category);
-
-    /// <summary>The list's name for people ("Support needs"); an unknown category is split into words.</summary>
-    public static string DisplayName(string category)
-    {
-        if (Names.TryGetValue(category, out var name))
-        {
-            return name;
-        }
-
-        var words = System.Text.RegularExpressions.Regex.Replace(category, "(?<=[a-z0-9])(?=[A-Z])", " ").ToLowerInvariant();
-        return words.Length == 0 ? category : char.ToUpperInvariant(words[0]) + words[1..];
-    }
 }
 
 /// <summary>Identity question codes (02-data-model.md section 3, IdentityQuestion).</summary>

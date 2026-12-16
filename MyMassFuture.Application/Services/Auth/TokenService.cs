@@ -49,9 +49,34 @@ public sealed class TokenService : ITokenService
         AddIfSet(claims, MmfClaimTypes.StudentId, subject.StudentId);
         AddIfSet(claims, MmfClaimTypes.GuardianId, subject.GuardianId);
         AddIfSet(claims, MmfClaimTypes.InstitutionId, subject.InstitutionId);
+        return Sign(claims, TimeSpan.FromMinutes(_jwt.AccessTokenMinutes));
+    }
 
+    public IssuedAccessToken CreatePreviewToken(Guid staffUserId, string staffUserName, string? staffEmail, Guid studentId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(staffUserName);
+
+        // A session of its own: nothing refreshes it, and signing out of the console does not need to end it (it lasts five minutes).
+        var claims = new List<Claim>
+        {
+            new(MmfClaimTypes.Subject, staffUserId.ToString()),
+            new(MmfClaimTypes.Name, staffUserName),
+            new(MmfClaimTypes.Email, staffEmail ?? string.Empty),
+            new(MmfClaimTypes.SessionId, Guid.NewGuid().ToString()),
+            new(MmfClaimTypes.App, AppNames.Portal),
+            new(MmfClaimTypes.Role, RoleConstants.Student),
+            new(MmfClaimTypes.StudentId, studentId.ToString()),
+            new(MmfClaimTypes.Scope, TokenScopes.Preview),
+            new(MmfClaimTypes.Actor, staffUserName),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+        };
+        return Sign(claims, TimeSpan.FromMinutes(ITokenService.PreviewTokenMinutes));
+    }
+
+    private IssuedAccessToken Sign(List<Claim> claims, TimeSpan lifetime)
+    {
         var now = _clock.UtcNow;
-        var expiresAt = now.AddMinutes(_jwt.AccessTokenMinutes);
+        var expiresAt = now.Add(lifetime);
         var token = Handler.CreateToken(new SecurityTokenDescriptor
         {
             Issuer = _jwt.Issuer,

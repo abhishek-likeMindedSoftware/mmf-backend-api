@@ -23,12 +23,16 @@ public sealed class StudentRecordService : IStudentRecordService
     public const string ActionUnlock = "Unlock";
     public const string ActionLink = "LinkToStudent";
     public const string ActionUnlink = "Unlink";
+    public const string ActionWithdrawClaim = "WithdrawClaim";
+    public const string ActionResendConfirmation = "ResendConfirmation";
+    public const string ActionViewAsStudent = "ViewAsStudent";
 
     /// <summary>The portal route the linking notices open.</summary>
     public const string PortalHomeRoute = "/portal";
 
     private const string ReasonMessage = "Enter a reason of at least 10 characters.";
     private const string NoOperator = "Only a Program Administrator or Operations Analyst can do this.";
+    private const string NoSubmittedClaim = "The student has no submitted claim.";
     private const int SasidSuffixLength = 4;
 
     private readonly IStudentRepository _students;
@@ -234,6 +238,7 @@ public sealed class StudentRecordService : IStudentRecordService
             LinkedAt = view.LinkedAt,
             CompletenessPercent = view.CompletenessPercent,
             Counts = view.Counts,
+            SubmittedClaimNumber = view.SubmittedClaimNumber,
             Actions = ActionsFor(view),
         });
     }
@@ -244,12 +249,21 @@ public sealed class StudentRecordService : IStudentRecordService
         var administrator = ConsoleCaller.IsAdministrator(_currentUser);
         var linked = view.UserId is not null;
         var locked = view.LinkStatus == LinkStatus.Locked;
+        var claimed = view.SubmittedClaimNumber is not null;
+        var deadlinePassed = view.SubmittedClaimChangeDeadline is { } deadline && _clock.UtcNow > deadline;
         return
         [
             new(ActionUnlock, operatorRole && locked, !operatorRole ? NoOperator : locked ? null : "The record is not locked."),
             new(ActionLink, operatorRole && !linked, !operatorRole ? NoOperator : linked ? "The record is already linked." : null),
             new(ActionUnlink, administrator && linked,
                 !administrator ? "Only a Program Administrator can unlink a record." : linked ? null : "The record is not linked."),
+            new(ActionWithdrawClaim, administrator && claimed && !deadlinePassed,
+                !administrator ? "Only a Program Administrator can withdraw a claim."
+                : !claimed ? NoSubmittedClaim
+                : deadlinePassed ? "The deadline to change the selection has passed." : null),
+            new(ActionResendConfirmation, operatorRole && claimed, !operatorRole ? NoOperator : claimed ? null : NoSubmittedClaim),
+            // Every staff role may look, read-only users included (DHE_CONSOLE_PLAN.md, Student 360 page).
+            new(ActionViewAsStudent, linked, linked ? null : "The record is not linked to an account."),
         ];
     }
 }

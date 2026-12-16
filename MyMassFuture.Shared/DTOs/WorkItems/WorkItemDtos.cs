@@ -41,7 +41,7 @@ public sealed class WorkItemDetailDto : WorkItemRowDto
     /// <summary>The display name of the person who resolved it.</summary>
     public string? ResolvedBy { get; init; }
 
-    /// <summary>Unlock, LinkToStudent, SearchStudents, FixRow and Resolve, as they apply to this item.</summary>
+    /// <summary>Unlock, LinkToStudent, SearchStudents, Fix, ApproveCorrection, RejectCorrection and Resolve, as they apply to this item.</summary>
     public IReadOnlyList<ActionStateDto> Actions { get; init; } = [];
 }
 
@@ -49,6 +49,7 @@ public sealed class WorkItemDetailDto : WorkItemRowDto
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(LinkAttemptsRelatedDto), LinkAttemptsRelatedDto.KindName)]
 [JsonDerivedType(typeof(OfferFileRecordRelatedDto), OfferFileRecordRelatedDto.KindName)]
+[JsonDerivedType(typeof(CorrectionRelatedDto), CorrectionRelatedDto.KindName)]
 public abstract record WorkItemRelatedDto;
 
 /// <summary>Locked accounts and unmatched students: every linking attempt of the account, newest first.</summary>
@@ -61,6 +62,12 @@ public sealed record LinkAttemptsRelatedDto(IReadOnlyList<LinkAttemptDto> Attemp
 public sealed record OfferFileRecordRelatedDto(Guid OfferFileId, int FileVersion, OfferFileRecordDto Record) : WorkItemRelatedDto
 {
     public const string KindName = "OfferFileRecord";
+}
+
+/// <summary>Profile corrections: the request, with Approve and Reject.</summary>
+public sealed record CorrectionRelatedDto(CorrectionDto Correction) : WorkItemRelatedDto
+{
+    public const string KindName = "ProfileChangeRequest";
 }
 
 /// <summary>Assigns open items to a staff user; a null user means the caller.</summary>

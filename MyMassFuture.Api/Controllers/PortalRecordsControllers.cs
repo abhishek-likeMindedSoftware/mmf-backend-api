@@ -5,6 +5,7 @@ using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Claims;
 using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.DTOs.Grid;
 using MyMassFuture.Shared.DTOs.Profiles;
 using MyMassFuture.Shared.DTOs.Records;
 
@@ -103,6 +104,11 @@ public sealed class DocumentsController : ApiControllerBase
         var result = await _documents.OpenAsync(id, cancellationToken);
         return result.Success ? File(result.Data!.Content, result.Data.ContentType, result.Data.FileName) : FromResult(result).Result!;
     }
+
+    /// <summary>A short-lived SAS URL to view or download the file.</summary>
+    [HttpGet("{id:guid}/file-link")]
+    public async Task<ActionResult<ApiResponse<FileLinkDto>>> Link(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _documents.LinkAsync(id, cancellationToken));
 }
 
 /// <summary>The student's conversations with DHE and the colleges.</summary>
@@ -248,7 +254,10 @@ public sealed class ConsoleThreadsController : ApiControllerBase
     public async Task<ActionResult<ApiResponse<ConsoleThreadDto>>> Reopen(Guid id, CancellationToken cancellationToken) => FromResult(await _messages.SetClosedAsync(id, false, cancellationToken));
 }
 
-/// <summary>Document requests from the staff side: DHE staff see every one, a college only its own.</summary>
+/// <summary>
+/// Document requests from the staff side (DHE_CONSOLE_PLAN.md section 8.3): DHE staff see every one, a college only its own.
+/// Read-only staff look; the service refuses them Create, Accept and Return.
+/// </summary>
 [Route("api/console/document-requests")]
 [Authorize(Policy = PolicyConstants.DeliveryReader)]
 public sealed class ConsoleDocumentRequestsController : ApiControllerBase
@@ -261,23 +270,67 @@ public sealed class ConsoleDocumentRequestsController : ApiControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<ApiResponse<IReadOnlyList<ConsoleDocumentRequestDto>>>> List(CancellationToken cancellationToken) => FromResult(await _documents.ListAsync(cancellationToken));
+    public async Task<ActionResult<ApiResponse<GridResult<ConsoleDocumentRequestDto>>>> List([FromQuery] GridQuery query, CancellationToken cancellationToken) =>
+        FromResult(await _documents.GetPageAsync(query, cancellationToken));
+
+    /// <summary>The distinct values of one column, for its filter checklist.</summary>
+    [HttpGet("values")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<ColumnValueDto>>>> Values([FromQuery] GridValuesQuery query, CancellationToken cancellationToken) =>
+        FromResult(await _documents.GetValuesAsync(query, cancellationToken));
+
+    /// <summary>Every matching request as CSV or XLSX (at most 50,000 rows; audited).</summary>
+    [HttpGet("export")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult> Export([FromQuery] GridExportQuery query, CancellationToken cancellationToken) =>
+        FromFile(await _documents.ExportAsync(query, cancellationToken));
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDetailDto>>> Get(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _documents.GetAsync(id, cancellationToken));
 
     [HttpPost]
-    public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDto>>> Create([FromBody] CreateDocumentRequestRequest request, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDetailDto>>> Create([FromBody] CreateDocumentRequestRequest request, CancellationToken cancellationToken) =>
         FromResult(await _documents.CreateAsync(request, cancellationToken), System.Net.HttpStatusCode.Created);
 
     [HttpPost("{id:guid}/accept")]
-    public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDto>>> Accept(Guid id, CancellationToken cancellationToken) => FromResult(await _documents.AcceptAsync(id, cancellationToken));
+    public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDetailDto>>> Accept(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _documents.AcceptAsync(id, cancellationToken));
 
     [HttpPost("{id:guid}/return")]
-    public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDto>>> Return(Guid id, [FromBody] ReturnDocumentRequest request, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDetailDto>>> Return(Guid id, [FromBody] ReturnDocumentRequest request, CancellationToken cancellationToken) =>
         FromResult(await _documents.ReturnAsync(id, request, cancellationToken));
 
+    /// <summary>The newest upload for the request.</summary>
     [HttpGet("{id:guid}/file")]
     public async Task<IActionResult> Open(Guid id, CancellationToken cancellationToken)
     {
         var result = await _documents.OpenAsync(id, cancellationToken);
         return result.Success ? File(result.Data!.Content, result.Data.ContentType, result.Data.FileName) : FromResult(result).Result!;
     }
+}
+
+/// <summary>A student's file by its id, for staff: any file for DHE, a college only the files sent for its own requests (audited).</summary>
+[Route("api/console/documents")]
+[Authorize(Policy = PolicyConstants.DeliveryReader)]
+public sealed class ConsoleDocumentsController : ApiControllerBase
+{
+    private readonly IConsoleDocumentService _documents;
+
+    public ConsoleDocumentsController(IConsoleDocumentService documents)
+    {
+        _documents = documents;
+    }
+
+    [HttpGet("{id:guid}/file")]
+    public async Task<IActionResult> Open(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _documents.OpenDocumentAsync(id, cancellationToken);
+        return result.Success ? File(result.Data!.Content, result.Data.ContentType, result.Data.FileName) : FromResult(result).Result!;
+    }
+
+    /// <summary>A short-lived SAS URL to view or download the file (audited).</summary>
+    [HttpGet("{id:guid}/file-link")]
+    public async Task<ActionResult<ApiResponse<FileLinkDto>>> Link(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _documents.LinkDocumentAsync(id, cancellationToken));
 }

@@ -1,0 +1,19 @@
+using MyMassFuture.Application.Models.Auth;
+using MyMassFuture.Core.Models;
+using MyMassFuture.Shared.DTOs.Auth;
+using MyMassFuture.Shared.DTOs.Students;
+
+namespace MyMassFuture.Application.Interfaces.Services;
+
+/// <summary>Importing student contacts, emailing link invitations (staff) and accepting one (the student, not signed in).</summary>
+public interface IInvitationService
+{
+    Task<ServiceResult<ImportContactsResultDto>> ImportContactsAsync(string fileName, long length, Stream content, CancellationToken cancellationToken);
+
+    Task<ServiceResult<SendInvitationsResultDto>> SendAsync(SendInvitationsRequest request, CancellationToken cancellationToken);
+
+    Task<ServiceResult<InvitationPreviewDto>> PreviewAsync(InvitationTokenRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Creates the account, links the record and signs the student in.</summary>
+    Task<ServiceResult<AuthSession<MeDto>>> AcceptAsync(AcceptInvitationRequest request, CancellationToken cancellationToken);
+}

@@ -33,7 +33,9 @@ public class Program
 
         builder.Services.AddControllers()
             .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
-            .ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new DemoControllerFeatureProvider(demoEnabled)));
+            .ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new DemoControllerFeatureProvider(
+                demoEnabled,
+                fakeInstitutionEnabled: AppEnvironment.IsDemoAllowed(builder.Environment))));
         // The same enum handling for envelopes written outside MVC (ApiResponses.WriteAsync).
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.Configure<ApiBehaviorOptions>(o => o.InvalidModelStateResponseFactory = ApiResponses.FromModelState);

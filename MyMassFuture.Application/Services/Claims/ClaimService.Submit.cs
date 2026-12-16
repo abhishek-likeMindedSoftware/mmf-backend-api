@@ -13,7 +13,6 @@ namespace MyMassFuture.Application.Services.Claims;
 public sealed partial class ClaimService
 {
     public const string NotSubmitted = "CLAIM_NOT_SUBMITTED";
-    private const int ReasonMax = 40;
 
     public async Task<ServiceResult<ClaimDto>> SubmitAsync(string claimNumber, CancellationToken cancellationToken)
     {
@@ -31,6 +30,7 @@ public sealed partial class ClaimService
         var settings = await _claims.GetSettingsAsync(cancellationToken);
         var now = _clock.UtcNow;
         var college = claim.Institution.ShortName;
+        Delivery? queued = null;
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             claim.Status = ClaimStatus.Submitted;
@@ -43,8 +43,19 @@ public sealed partial class ClaimService
             AddEvent(claim, ClaimEventType.ClaimSubmitted, $"You claimed your spot at {college}. Claim {claim.ClaimNumber}.", ActorType.Student, now);
             AddEvent(claim, ClaimEventType.DeliveryQueued, $"Your claim was queued to send to {college}.", ActorType.System, now);
             AddNotification(claim, $"You claimed your spot at {college}", $"Claim {claim.ClaimNumber} was submitted.", $"/portal/claim/{claim.ClaimNumber}/confirmation", now);
+            // The enrollment intent record is queued with the claim (03-business-rules.md section 4.3, step 6).
+            queued = await _deliveries.QueueAsync(claim, DeliveryAction.Claim, ct);
             await _unitOfWork.SaveChangesAsync(ct);
         }, cancellationToken);
+
+        // No background worker yet (MASTER_PLAN.md D8): the record is sent as soon as the claim is saved.
+        if (queued is not null) await _deliveries.SendAsync(queued.Id, resendReason: null, cancellationToken);
+
+        // 03-business-rules.md section 4.3, step 8. A claim with no email address anywhere has nothing to send to.
+        if (!string.IsNullOrWhiteSpace(ClaimConfirmationEmail.To(claim, ctx.Student)))
+        {
+            await _emails.SendAsync(ct => ClaimConfirmationEmail.ComposeAsync(_composer, claim, ctx.Student, _links.PortalUrl, ct), cancellationToken);
+        }
 
         return ServiceResult<ClaimDto>.Ok(ToDto(claim, ctx));
     }
@@ -74,17 +85,7 @@ public sealed partial class ClaimService
         if (claim.Status == ClaimStatus.Draft) return ServiceResult<EmailPreviewDto>.Invalid(NotSubmitted, "This claim has not been submitted yet.");
 
         var student = await _claims.FindStudentAsync(studentId, cancellationToken) ?? throw new InvalidOperationException("The student of a claim must exist.");
-        var fields = new Dictionary<string, string>
-        {
-            [EmailMergeFields.PreferredName] = student.PreferredName ?? student.FirstName,
-            [EmailMergeFields.Institution] = claim.Institution.Name,
-            [EmailMergeFields.Program] = claim.Program?.Name ?? "Undecided",
-            [EmailMergeFields.ClaimNumber] = claim.ClaimNumber,
-            [EmailMergeFields.PortalLink] = $"{_links.PortalUrl.TrimEnd('/')}/portal/claim/{claim.ClaimNumber}/confirmation",
-            [EmailMergeFields.Deadline] = claim.Term.ClaimDeadlineAt.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture),
-        };
-        var message = await _composer.ComposeAsync(
-            EmailTemplateCodes.ClaimConfirmation, student.PreferredLanguage, claim.ContactEmail ?? student.Email ?? string.Empty, fields, cancellationToken);
+        var message = await ClaimConfirmationEmail.ComposeAsync(_composer, claim, student, _links.PortalUrl, cancellationToken);
         return ServiceResult<EmailPreviewDto>.Ok(new EmailPreviewDto(message.Subject, message.HtmlBody, claim.SubmittedAt ?? _clock.UtcNow));
     }
 
@@ -123,7 +124,10 @@ public sealed partial class ClaimService
 
         var now = _clock.UtcNow;
         Withdraw(claim, request.ReasonCode.Trim(), changing: false, now);
+        // The college is told with a withdrawal record (03-business-rules.md section 4.4), sent once it is saved.
+        var queued = await _deliveries.QueueAsync(claim, DeliveryAction.Withdraw, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (queued is not null) await _deliveries.SendAsync(queued.Id, resendReason: null, cancellationToken);
         return ServiceResult<ClaimDto>.Ok(await ToDtoAsync(claim, studentId, cancellationToken));
     }
 
@@ -156,14 +160,18 @@ public sealed partial class ClaimService
         var form = await _forms.ResolveAsync(target.InstitutionId, cancellationToken);
 
         Claim? created = null;
+        Delivery? queued = null;
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             // The withdrawn claim leaves the "one open claim" rule before the new draft is added.
             Withdraw(claim, request.ReasonCode.Trim(), changing: true, now);
+            queued = await _deliveries.QueueAsync(claim, DeliveryAction.Withdraw, ct);
             await _unitOfWork.SaveChangesAsync(ct);
             created = await AddDraftAsync(target, student, settings, form, ct);
             await _unitOfWork.SaveChangesAsync(ct);
         }, cancellationToken);
+
+        if (queued is not null) await _deliveries.SendAsync(queued.Id, resendReason: null, cancellationToken);
 
         return await GetAsync(created!.ClaimNumber, cancellationToken);
     }
@@ -171,29 +179,18 @@ public sealed partial class ClaimService
     // ---------- helpers ----------
 
     /// <summary>Only a submitted claim can be withdrawn, and only until the change-selection deadline.</summary>
-    private ServiceResult<ClaimDto>? EnsureWithdrawable(Claim claim)
-    {
-        if (!ClaimTracker.IsActive(claim)) return ServiceResult<ClaimDto>.Invalid(ErrorCodes.ClaimNotWithdrawable, "This claim cannot be withdrawn.");
-        var deadline = claim.Term.ChangeSelectionDeadlineAt ?? claim.Term.ClaimDeadlineAt;
-        return _clock.UtcNow > deadline
-            ? ServiceResult<ClaimDto>.Invalid(ErrorCodes.ClaimChangeDeadlinePassed, "The deadline to change your selection has passed.")
-            : null;
-    }
+    private ServiceResult<ClaimDto>? EnsureWithdrawable(Claim claim) =>
+        ClaimWithdrawal.Refusal(claim, _clock.UtcNow) is { } refused ? ServiceResult<ClaimDto>.FailedFrom(refused) : null;
 
     private static ServiceResult<ClaimDto>? ReasonProblem(string? reasonCode) =>
-        string.IsNullOrWhiteSpace(reasonCode) || reasonCode.Trim().Length > ReasonMax
+        string.IsNullOrWhiteSpace(reasonCode) || reasonCode.Trim().Length > ClaimWithdrawal.ReasonCodeMax
             ? Failure("reasonCode", "Choose a reason.")
             : null;
 
     private void Withdraw(Claim claim, string reasonCode, bool changing, DateTime now)
     {
         var college = claim.Institution.ShortName;
-        claim.Status = ClaimStatus.Withdrawn;
-        claim.WithdrawnAt = now;
-        claim.WithdrawReasonCode = reasonCode;
-        claim.WithdrawnBy = _currentUser.ActorId;
-        claim.LastSavedAt = now;
-        claim.Offer.Status = ClaimRules.WindowOpen(claim.Term, now) ? OfferStatus.Available : OfferStatus.Expired;
+        ClaimWithdrawal.Apply(claim, reasonCode, _currentUser.ActorId, now);
 
         AddEvent(claim, changing ? ClaimEventType.SelectionChanged : ClaimEventType.ClaimWithdrawn,
             changing ? $"You changed your selection from {college}." : $"You withdrew your claim for {college}.", ActorType.Student, now);

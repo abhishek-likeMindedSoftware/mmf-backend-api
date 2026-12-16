@@ -6,6 +6,7 @@ using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Shared.DTOs.Grid;
 using MyMassFuture.Shared.DTOs.OfferFiles;
+using MyMassFuture.Shared.DTOs.Records;
 using MyMassFuture.Shared.DTOs.Students;
 
 namespace MyMassFuture.Api.Controllers;
@@ -18,12 +19,20 @@ public sealed class StudentsController : ApiControllerBase
     private readonly IStudentGridService _students;
     private readonly IStudentRecordService _records;
     private readonly IStudent360Service _tabs;
+    private readonly ICorrectionService _corrections;
+    private readonly IStudentActionService _actions;
+    private readonly IInvitationService _invitations;
 
-    public StudentsController(IStudentGridService students, IStudentRecordService records, IStudent360Service tabs)
+    public StudentsController(
+        IStudentGridService students, IStudentRecordService records, IStudent360Service tabs, ICorrectionService corrections, IStudentActionService actions,
+        IInvitationService invitations)
     {
+        _invitations = invitations;
+        _actions = actions;
         _students = students;
         _records = records;
         _tabs = tabs;
+        _corrections = corrections;
     }
 
     [HttpGet]
@@ -44,6 +53,28 @@ public sealed class StudentsController : ApiControllerBase
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult> Export([FromQuery] GridExportQuery query, CancellationToken cancellationToken) =>
         FromFile(await _students.ExportAsync(query, cancellationToken));
+
+    /// <summary>Email and phone by SASID from an .xlsx or .csv file, for students who are not linked yet.</summary>
+    [HttpPost("contacts/import")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<ActionResult<ApiResponse<ImportContactsResultDto>>> ImportContacts(IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null)
+        {
+            return FromResult(ServiceResult<ImportContactsResultDto>.ValidationFailed(new Dictionary<string, string[]> { ["file"] = ["Choose a file."] }));
+        }
+
+        await using var content = file.OpenReadStream();
+        return FromResult(await _invitations.ImportContactsAsync(file.FileName, file.Length, content, cancellationToken));
+    }
+
+    /// <summary>Emails each chosen student a single-use link that creates their account and links their record.</summary>
+    [HttpPost("link-invitations")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    public async Task<ActionResult<ApiResponse<SendInvitationsResultDto>>> SendInvitations(
+        [FromBody] SendInvitationsRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _invitations.SendAsync(request, cancellationToken));
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = PolicyConstants.Staff)]
@@ -89,6 +120,22 @@ public sealed class StudentsController : ApiControllerBase
     public async Task<ActionResult<ApiResponse<IReadOnlyList<ConsoleGuardianAccessDto>>>> Guardians(Guid id, CancellationToken cancellationToken) =>
         FromResult(await _tabs.GetGuardiansAsync(id, cancellationToken));
 
+    [HttpGet("{id:guid}/tasks-documents")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<StudentTasksDocumentsTabDto>>> TasksDocuments(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _tabs.GetTasksDocumentsAsync(id, cancellationToken));
+
+    [HttpGet("{id:guid}/messages")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<ConsoleThreadDto>>>> Messages(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _tabs.GetMessagesAsync(id, cancellationToken));
+
+    /// <summary>The student's profile correction requests, newest first.</summary>
+    [HttpGet("{id:guid}/corrections")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<CorrectionDto>>>> Corrections(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _corrections.GetForStudentAsync(id, cancellationToken));
+
     /// <summary>The student's audit entries, newest first, 50 a page.</summary>
     [HttpGet("{id:guid}/history")]
     [Authorize(Policy = PolicyConstants.Staff)]
@@ -115,4 +162,17 @@ public sealed class StudentsController : ApiControllerBase
     [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
     public async Task<ActionResult<ApiResponse<Student360Dto>>> Unlink(Guid id, [FromBody] ReasonRequest request, CancellationToken cancellationToken) =>
         FromResult(await _records.UnlinkAsync(id, request, cancellationToken));
+
+    /// <summary>Sends the claim confirmation email again (audited, with a reason).</summary>
+    [HttpPost("{id:guid}/resend-confirmation")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    public async Task<ActionResult<ApiResponse<ConfirmationSentDto>>> ResendConfirmation(
+        Guid id, [FromBody] ReasonRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _actions.ResendConfirmationAsync(id, request, cancellationToken));
+
+    /// <summary>A five-minute, read-only portal token for "View as student" (audited).</summary>
+    [HttpPost("{id:guid}/preview-token")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<PreviewTokenDto>>> PreviewToken(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _actions.CreatePreviewTokenAsync(id, cancellationToken));
 }

@@ -5,7 +5,9 @@ public static class EmailTemplateCodes
 {
     public const string ClaimConfirmation = "claim_confirmation";
     public const string DeadlineReminder = "deadline_reminder";
+    public const string LinkInvitation = "link_invitation";
     public const string GuardianInvite = "guardian_invite";
+    public const string GuardianConsent = "guardian_consent";
     public const string DocumentReturned = "document_returned";
     public const string NewMessage = "new_message";
     public const string NewOffer = "new_offer";

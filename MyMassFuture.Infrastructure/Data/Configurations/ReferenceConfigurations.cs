@@ -15,7 +15,11 @@ internal sealed class InstitutionConfiguration : IEntityTypeConfiguration<Instit
         builder.Property(e => e.ShortName).HasMaxLength(60);
         builder.Property(e => e.ImageUrl).HasMaxLength(300);
         builder.Property(e => e.Slug).HasMaxLength(80);
+        builder.Property(e => e.AddressLine1).HasMaxLength(120);
+        builder.Property(e => e.AddressLine2).HasMaxLength(120);
         builder.Property(e => e.City).HasMaxLength(80);
+        builder.Property(e => e.State).HasMaxLength(2);
+        builder.Property(e => e.PostalCode).HasMaxLength(10);
         builder.Property(e => e.Latitude).HasPrecision(9, 6);
         builder.Property(e => e.Longitude).HasPrecision(9, 6);
         builder.Property(e => e.WebsiteUrl).HasMaxLength(250);
@@ -85,14 +89,25 @@ internal sealed class ProgramSettingConfiguration : IEntityTypeConfiguration<Pro
     }
 }
 
+internal sealed class LookupCategoryConfiguration : IEntityTypeConfiguration<LookupCategory>
+{
+    public void Configure(EntityTypeBuilder<LookupCategory> builder)
+    {
+        builder.Property(e => e.Code).HasMaxLength(40);
+        builder.Property(e => e.Name).HasMaxLength(100);
+        builder.Property(e => e.Description).HasMaxLength(300);
+        builder.HasIndex(e => e.Code).IsUnique();
+    }
+}
+
 internal sealed class LookupValueConfiguration : IEntityTypeConfiguration<LookupValue>
 {
     public void Configure(EntityTypeBuilder<LookupValue> builder)
     {
-        builder.Property(e => e.Category).HasMaxLength(40);
         builder.Property(e => e.Code).HasMaxLength(40);
         builder.Property(e => e.Label).HasMaxLength(100);
         builder.Property(e => e.TranslationsJson).IsJson();
-        builder.HasIndex(e => new { e.Category, e.Code }).IsUnique();
+        builder.HasOne(e => e.LookupCategory).WithMany(c => c.Values).HasForeignKey(e => e.LookupCategoryId);
+        builder.HasIndex(e => new { e.LookupCategoryId, e.Code }).IsUnique();
     }
 }

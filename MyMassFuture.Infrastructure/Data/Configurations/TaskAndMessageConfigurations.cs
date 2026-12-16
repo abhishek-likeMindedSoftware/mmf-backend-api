@@ -76,6 +76,40 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
     }
 }
 
+internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> builder)
+    {
+        builder.Property(e => e.To).HasMaxLength(254);
+        builder.Property(e => e.Subject).HasMaxLength(200);
+        builder.Property(e => e.TemplateCode).HasMaxLength(60);
+        builder.HasOne(e => e.Student).WithMany().HasForeignKey(e => e.StudentId);
+
+        // The Outbox grid opens newest first.
+        builder.HasIndex(e => e.SentAt);
+    }
+}
+
+internal sealed class NotificationLogConfiguration : IEntityTypeConfiguration<NotificationLog>
+{
+    public void Configure(EntityTypeBuilder<NotificationLog> builder)
+    {
+        builder.Property(e => e.To).HasMaxLength(254);
+        builder.Property(e => e.RecipientName).HasMaxLength(150);
+        builder.Property(e => e.Subject).HasMaxLength(200);
+        builder.Property(e => e.LinkUrl).HasMaxLength(500);
+        builder.Property(e => e.TemplateCode).HasMaxLength(60);
+        builder.Property(e => e.Provider).HasMaxLength(20);
+        builder.Property(e => e.ErrorMessage).HasMaxLength(1000);
+        builder.Property(e => e.ProviderMessageId).HasMaxLength(150);
+        builder.HasOne(e => e.Student).WithMany().HasForeignKey(e => e.StudentId);
+
+        // Newest first, and "what did this address get".
+        builder.HasIndex(e => e.SentAt);
+        builder.HasIndex(e => new { e.To, e.SentAt });
+    }
+}
+
 internal sealed class NotificationPreferenceConfiguration : IEntityTypeConfiguration<NotificationPreference>
 {
     public void Configure(EntityTypeBuilder<NotificationPreference> builder)

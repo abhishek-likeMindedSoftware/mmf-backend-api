@@ -3,6 +3,7 @@ using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Shared.DTOs.Grid;
 using MyMassFuture.Shared.DTOs.OfferFiles;
+using MyMassFuture.Shared.DTOs.Records;
 using MyMassFuture.Shared.DTOs.Students;
 
 namespace MyMassFuture.Application.Interfaces.Services;
@@ -25,6 +26,12 @@ public interface IStudent360Service
     Task<ServiceResult<IReadOnlyList<ConsoleClaimRowDto>>> GetClaimsAsync(Guid studentId, CancellationToken cancellationToken);
 
     Task<ServiceResult<IReadOnlyList<ConsoleGuardianAccessDto>>> GetGuardiansAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The student's checklist, documents and document requests.</summary>
+    Task<ServiceResult<StudentTasksDocumentsTabDto>> GetTasksDocumentsAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The student's conversations with DHE and colleges, newest first, with their messages (opening the tab does not mark them read).</summary>
+    Task<ServiceResult<IReadOnlyList<ConsoleThreadDto>>> GetMessagesAsync(Guid studentId, CancellationToken cancellationToken);
 
     /// <summary>One page of the student's audit entries, newest first (pages start at 1).</summary>
     Task<ServiceResult<Paged<AuditEntryDto>>> GetHistoryAsync(Guid studentId, int page, CancellationToken cancellationToken);

@@ -56,6 +56,7 @@ internal sealed class DocumentTemplateConfiguration : IEntityTypeConfiguration<D
         builder.Property(e => e.Title).HasMaxLength(150);
         builder.Property(e => e.FileName).HasMaxLength(200);
         builder.Property(e => e.StorageKey).HasMaxLength(300);
+        builder.Property(e => e.PlaceholdersJson).IsJson().HasDefaultValue("[]");
         builder.ConfigureVersioned("DocumentTemplates", nameof(DocumentTemplate.Code), nameof(DocumentTemplate.Language));
     }
 }

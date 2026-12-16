@@ -1,12 +1,11 @@
-using System.Net;
-using System.Text.RegularExpressions;
+using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
 
 namespace MyMassFuture.Application.Services;
 
 /// <inheritdoc cref="IEmailComposer"/>
-public sealed partial class EmailComposer : IEmailComposer
+public sealed class EmailComposer : IEmailComposer
 {
     public const string DefaultLanguage = "en";
 
@@ -29,12 +28,9 @@ public sealed partial class EmailComposer : IEmailComposer
             ?? throw new InvalidOperationException($"No Published email template '{code}' in '{language}' or '{DefaultLanguage}'.");
 
         // The body is HTML, so values are encoded there; the subject is plain text.
-        var subject = MergeField().Replace(template.Subject, m => fields.TryGetValue(m.Groups[1].Value, out var v) ? v : string.Empty);
-        var body = MergeField().Replace(template.BodyHtml, m => fields.TryGetValue(m.Groups[1].Value, out var v) ? WebUtility.HtmlEncode(v) : string.Empty);
+        var subject = MergeFields.Render(template.Subject, fields, htmlEncode: false);
+        var body = MergeFields.Render(template.BodyHtml, fields, htmlEncode: true);
 
-        return new EmailMessage(to, subject, body);
+        return new EmailMessage(to, subject, body, code);
     }
-
-    [GeneratedRegex(@"\{\{\s*([a-z0-9_]+)\s*\}\}", RegexOptions.CultureInvariant)]
-    private static partial Regex MergeField();
 }

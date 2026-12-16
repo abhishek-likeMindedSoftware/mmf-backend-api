@@ -30,9 +30,10 @@ public sealed class WorkItemServiceTests : IDisposable
         counts.ByType[WorkItemType.UnmatchedStudent].Should().Be(WorkItemSeed.UnmatchedItems);
         counts.ByType[WorkItemType.OfferFileError].Should().Be(1);
         counts.ByType[WorkItemType.DeliveryFailure].Should().Be(0);
-        counts.AllOpen.Should().Be(12);
-        counts.AssignedToMe.Should().Be(3);
-        counts.Overdue.Should().Be(2);
+        counts.ByType[WorkItemType.ProfileCorrection].Should().Be(CorrectionSeed.Requests);
+        counts.AllOpen.Should().Be(17);
+        counts.AssignedToMe.Should().Be(4);
+        counts.Overdue.Should().Be(4);
     }
 
     [Fact]
@@ -129,7 +130,7 @@ public sealed class WorkItemServiceTests : IDisposable
         resolved.ResolvedBy.Should().Be("Luis Ortega");
         resolved.ResolvedAt.Should().Be(_host.Db.Clock.UtcNow);
         resolved.Actions.Should().OnlyContain(a => !a.Allowed);
-        (await _host.WorkItems(luis, s => s.GetCountsAsync(default))).Data!.AllOpen.Should().Be(11);
+        (await _host.WorkItems(luis, s => s.GetCountsAsync(default))).Data!.AllOpen.Should().Be(16);
         (await _host.WorkItems(luis, s => s.ResolveAsync(id, new ResolveWorkItemRequest(Note), default))).ErrorCode.Should().Be(WorkItemErrorCodes.Resolved);
     }
 

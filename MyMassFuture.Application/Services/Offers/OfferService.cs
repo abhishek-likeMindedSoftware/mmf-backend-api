@@ -376,7 +376,7 @@ public sealed class OfferService : IOfferService
     internal static OfferCardDto Card(Offer o, bool isSaved) =>
         new(o.Institution.Slug, Summary(o.Institution), o.Program?.Name, o.OfferType, o.Status, NetCost(o), isSaved, o.Cost?.IsSampleFigure ?? true);
 
-    private static OfferCostDto CostOf(Offer o)
+    internal static OfferCostDto CostOf(Offer o)
     {
         var c = o.Cost;
         return c is null
@@ -384,7 +384,7 @@ public sealed class OfferService : IOfferService
             : new OfferCostDto(c.Tuition, c.MandatoryFees, c.Housing, c.Meals, c.BooksAndSupplies, c.Transportation, c.Personal, c.TotalCost, c.TotalGrants, c.EstimatedNetCost, c.IsSampleFigure);
     }
 
-    private static List<AidItemDto> AidOf(Offer o) =>
+    internal static List<AidItemDto> AidOf(Offer o) =>
         o.AidItems.OrderByDescending(a => a.Amount).Select(a => new AidItemDto(a.AidType, a.Name, a.Amount, a.IsGrant, a.IsEstimate)).ToList();
 
     private static InstitutionMapItemDto MapItem(Institution i, HashSet<string> offerSlugs)

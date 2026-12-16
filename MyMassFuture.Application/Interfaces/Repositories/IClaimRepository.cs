@@ -11,6 +11,9 @@ public interface IClaimRepository
     /// <summary>The student's Draft or active claim (newest first), tracked, with college, offer, program, term and what they accepted.</summary>
     Task<Claim?> GetCurrentAsync(Guid studentId, CancellationToken cancellationToken);
 
+    /// <summary>The student's submitted claim (Submitted, Delivered or Acknowledged; newest first), read-only, with college, program and term; null when none.</summary>
+    Task<Claim?> FindSubmittedAsync(Guid studentId, CancellationToken cancellationToken);
+
     /// <summary>The student's claim with that number (any status), tracked, loaded like <see cref="GetCurrentAsync"/>. Null for another student's claim.</summary>
     Task<Claim?> FindAsync(Guid studentId, string claimNumber, CancellationToken cancellationToken);
 
@@ -64,6 +67,6 @@ public interface IClaimRepository
     /// <summary>The console Claims grid source: every submitted claim (drafts excluded) as a flat no-tracking row. The caller scopes it to a college.</summary>
     IQueryable<ClaimGridSource> GridRows();
 
-    /// <summary>A submitted claim by number with its student, college, program, term, acknowledgments and events (tracked, so it can be acknowledged); null when unknown or still a draft.</summary>
+    /// <summary>A submitted claim by number with its student, offer, college, program, term, acknowledgments, consents, events and deliveries (tracked, so it can be acknowledged or withdrawn); null when unknown or still a draft.</summary>
     Task<Claim?> FindForConsoleAsync(string claimNumber, CancellationToken cancellationToken);
 }

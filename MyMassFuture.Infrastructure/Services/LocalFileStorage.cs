@@ -6,8 +6,8 @@ using MyMassFuture.Shared.DTOs;
 namespace MyMassFuture.Infrastructure.Services;
 
 /// <summary>
-/// Keeps uploaded originals in a local folder (<c>FileStorage:RootPath</c>, Development and Demo). Keys are
-/// <c>{folder}/{yyyy}/{MM}/{guid}{extension}</c>: the uploaded name never becomes part of a path. Azure Blob Storage replaces it in production.
+/// Keeps files in a local folder (<c>FileStorage:RootPath</c>) when <c>AzureBlobSettings</c> has no connection string.
+/// Keys come from <see cref="StorageKeys"/>.
 /// </summary>
 public sealed class LocalFileStorage : IFileStorage
 {
@@ -25,21 +25,8 @@ public sealed class LocalFileStorage : IFileStorage
 
     public async Task<string> SaveAsync(string folder, string fileName, Stream content, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         ArgumentNullException.ThrowIfNull(content);
-        if (folder.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
-        {
-            throw new ArgumentException("A storage folder is letters, digits and hyphens only.", nameof(folder));
-        }
-
-        var now = _time.GetUtcNow();
-        var extension = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
-        if (extension.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '.'))
-        {
-            extension = string.Empty;
-        }
-
-        var key = $"{folder}/{now:yyyy}/{now:MM}/{Guid.NewGuid():N}{extension}";
+        var key = StorageKeys.Create(folder, fileName, _time.GetUtcNow());
         var path = PathOf(key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true);

@@ -11,7 +11,10 @@ public interface IReferenceRepository
 
     Task<IReadOnlyList<TermRef>> GetTermsAsync(CancellationToken cancellationToken);
 
-    /// <summary>Active LookupValue rows grouped by category; categories with no active rows are left out.</summary>
+    /// <summary>
+    /// Every active LookupCategory, by sort order and name, with its active LookupValue rows (a list with no values yet has
+    /// none). Inactive lists are left out, so a code missing here is not a list that can be used.
+    /// </summary>
     Task<IReadOnlyList<ChoiceCategoryView>> GetChoiceCategoriesAsync(CancellationToken cancellationToken);
 
     /// <summary>The <c>AllowedUploadTypes</c> program setting as lower-case extensions (empty when there is no settings row).</summary>

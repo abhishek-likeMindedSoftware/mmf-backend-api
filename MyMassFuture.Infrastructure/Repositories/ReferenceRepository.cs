@@ -33,15 +33,19 @@ public sealed class ReferenceRepository : IReferenceRepository
 
     public async Task<IReadOnlyList<ChoiceCategoryView>> GetChoiceCategoriesAsync(CancellationToken cancellationToken)
     {
-        var rows = await _db.LookupValues.AsNoTracking()
-            .Where(v => v.IsActive)
-            .OrderBy(v => v.Category).ThenBy(v => v.SortOrder).ThenBy(v => v.Label)
-            .Select(v => new { v.Category, v.Code, v.Label })
+        // One query: each active list with its active values (a list with no values yet has none).
+        var rows = await _db.LookupCategories.AsNoTracking()
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ThenBy(c => c.Code)
+            .Select(c => new
+            {
+                c.Code,
+                c.Name,
+                Choices = c.Values.Where(v => v.IsActive).OrderBy(v => v.SortOrder).ThenBy(v => v.Label)
+                    .Select(v => new ChoiceView(v.Code, v.Label)).ToList(),
+            })
             .ToListAsync(cancellationToken);
-        return rows
-            .GroupBy(v => v.Category, StringComparer.Ordinal)
-            .Select(g => new ChoiceCategoryView(g.Key, g.Select(v => new ChoiceView(v.Code, v.Label)).ToList()))
-            .ToList();
+        return rows.Select(c => new ChoiceCategoryView(c.Code, c.Name, c.Choices)).ToList();
     }
 
     public async Task<IReadOnlyList<string>> GetAllowedUploadTypesAsync(CancellationToken cancellationToken)

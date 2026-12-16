@@ -97,7 +97,7 @@ public sealed class OperationsEndpointTests : IClassFixture<AuthApiFactory>
             new Dictionary<string, string> { [MmfClaimTypes.InstitutionId] = Guid.NewGuid().ToString() });
         const string ShortReason = "{\"preferredLanguage\":\"en\",\"reason\":\"short\"}";
 
-        foreach (var tab in new[] { "profile", "offers", "offers/values?field=status", "claims", "guardians", "history?page=1" })
+        foreach (var tab in new[] { "profile", "offers", "offers/values?field=status", "claims", "guardians", "corrections", "tasks-documents", "messages", "history?page=1" })
         {
             (await Send(HttpMethod.Get, $"{Students}/{studentId}/{tab}", TestTokens.Staff(RoleConstants.ReadOnly))).StatusCode.Should().Be(HttpStatusCode.OK, tab);
             (await Send(HttpMethod.Get, $"{Students}/{Guid.NewGuid()}/{tab}", TestTokens.Staff())).StatusCode.Should().Be(HttpStatusCode.NotFound, tab);

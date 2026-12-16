@@ -18,6 +18,12 @@ public sealed class SeedSettings
     /// </summary>
     public string? DataDirectory { get; set; }
 
+    /// <summary>
+    /// Adds the demo delivery channels and the 180 demo claims with their deliveries (06-seed-data.md "Claims and deliveries").
+    /// On by default; the service tests turn it off so their colleges start without channels or claims.
+    /// </summary>
+    public bool DemoDeliveries { get; set; } = true;
+
     /// <summary>The password of every persona account. From user secrets or the key vault only, never appsettings.</summary>
     public string? DemoPassword { get; set; }
 }

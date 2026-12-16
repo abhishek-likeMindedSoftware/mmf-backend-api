@@ -35,18 +35,32 @@ public static class GridFileWriter
     public static byte[] Write<TSource>(GridExportFormat format, string sheetName, IReadOnlyList<GridField<TSource>> columns, IReadOnlyList<TSource> rows) =>
         format == GridExportFormat.Csv ? Csv(columns, rows) : Xlsx(sheetName, columns, rows);
 
-    public static byte[] Csv<TSource>(IReadOnlyList<GridField<TSource>> columns, IReadOnlyList<TSource> rows)
+    /// <summary>A table that is not a grid (a report): headers and rows of cell values, written by the same rules.</summary>
+    public static byte[] WriteTable(GridExportFormat format, string sheetName, IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<object?>> rows) =>
+        format == GridExportFormat.Csv
+            ? CsvTable(headers, rows.Count, (r, c) => rows[r][c])
+            : XlsxTable(sheetName, headers, rows.Count, (r, c) => rows[r][c]);
+
+    public static byte[] Csv<TSource>(IReadOnlyList<GridField<TSource>> columns, IReadOnlyList<TSource> rows) =>
+        CsvTable(columns.Select(c => c.DisplayName).ToList(), rows.Count, (r, c) => columns[c].Read(rows[r]));
+
+    public static byte[] Xlsx<TSource>(string sheetName, IReadOnlyList<GridField<TSource>> columns, IReadOnlyList<TSource> rows) =>
+        XlsxTable(sheetName, columns.Select(c => c.DisplayName).ToList(), rows.Count, (r, c) => columns[c].Read(rows[r]));
+
+    /// <summary>Text cells are guarded against spreadsheet formulas; numbers and dates are written as they are.</summary>
+    private static byte[] CsvTable(IReadOnlyList<string> headers, int rowCount, Func<int, int, object?> cell)
     {
         using var stream = new MemoryStream();
         using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)) { NewLine = "\r\n" })
         {
-            writer.WriteLine(string.Join(',', columns.Select(c => CsvField(c.DisplayName))));
-            var cells = new string[columns.Count];
-            foreach (var row in rows)
+            writer.WriteLine(string.Join(',', headers.Select(h => CsvField(h))));
+            var cells = new string[headers.Count];
+            for (var r = 0; r < rowCount; r++)
             {
-                for (var i = 0; i < columns.Count; i++)
+                for (var c = 0; c < headers.Count; c++)
                 {
-                    cells[i] = CsvField(Text(columns[i].Read(row)), guardFormula: columns[i].CoreType == typeof(string));
+                    var value = cell(r, c);
+                    cells[c] = CsvField(Text(value), guardFormula: value is string);
                 }
 
                 writer.WriteLine(string.Join(',', cells));
@@ -56,24 +70,24 @@ public static class GridFileWriter
         return stream.ToArray();
     }
 
-    public static byte[] Xlsx<TSource>(string sheetName, IReadOnlyList<GridField<TSource>> columns, IReadOnlyList<TSource> rows)
+    private static byte[] XlsxTable(string sheetName, IReadOnlyList<string> headers, int rowCount, Func<int, int, object?> cellValue)
     {
         using var workbook = new XLWorkbook();
         var sheet = workbook.AddWorksheet(sheetName.Length > MaxSheetNameLength ? sheetName[..MaxSheetNameLength] : sheetName);
-        for (var c = 0; c < columns.Count; c++)
+        for (var c = 0; c < headers.Count; c++)
         {
-            sheet.Cell(1, c + 1).Value = columns[c].DisplayName;
+            sheet.Cell(1, c + 1).Value = headers[c];
         }
 
         sheet.Row(1).Style.Font.Bold = true;
         sheet.SheetView.FreezeRows(1);
 
-        for (var r = 0; r < rows.Count; r++)
+        for (var r = 0; r < rowCount; r++)
         {
-            for (var c = 0; c < columns.Count; c++)
+            for (var c = 0; c < headers.Count; c++)
             {
                 var cell = sheet.Cell(r + 2, c + 1);
-                cell.Value = CellValue(columns[c].Read(rows[r]));
+                cell.Value = CellValue(cellValue(r, c));
                 if (cell.Value.IsDateTime)
                 {
                     cell.Style.DateFormat.Format = DateTimeFormat;

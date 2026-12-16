@@ -3,6 +3,7 @@ using System.Net.Mail;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Application.Services.Students;
 using MyMassFuture.Application.Services.WorkItems;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
@@ -22,9 +23,6 @@ public sealed class ProfileService : IProfileService
     private const int ReasonMax = 500;
     private const int MaxPriorities = 3;
     private const int MaxInterestAreas = 5;
-
-    /// <summary>The facts that come from the school record: a change goes to DHE as a correction, with a reason.</summary>
-    private static readonly string[] CorrectableFields = ["FirstName", "MiddleName", "LastName", "DateOfBirth", "HighSchool", "GraduationYear", "Address"];
 
     private static readonly (string Code, string Label)[] Regions =
     [
@@ -96,14 +94,14 @@ public sealed class ProfileService : IProfileService
             return Task.FromResult(ServiceResult<ProfileDto>.ValidationFailed(new Dictionary<string, string[]> { ["line1"] = ["Enter your full address."] }));
         }
 
-        var requested = string.Join(", ", new[] { request.Line1.Trim(), request.Line2?.Trim(), request.City.Trim(), $"{request.State.Trim()} {request.PostalCode.Trim()}" }.Where(p => !string.IsNullOrEmpty(p)));
-        return CorrectAsync("Address", requested, "Address change from the profile page.", null, cancellationToken);
+        var requested = StudentCorrections.FormatAddress(request.Line1, request.Line2, request.City, request.State, request.PostalCode);
+        return CorrectAsync(StudentCorrections.Address, requested, "Address change from the profile page.", null, cancellationToken);
     }
 
     public Task<ServiceResult<ProfileDto>> RequestCorrectionAsync(CorrectionRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var field = CorrectableFields.FirstOrDefault(f => string.Equals(f, request.FieldName, StringComparison.OrdinalIgnoreCase));
+        var field = StudentCorrections.Find(request.FieldName);
         if (field is null)
         {
             return Task.FromResult(ServiceResult<ProfileDto>.ValidationFailed(new Dictionary<string, string[]> { ["fieldName"] = ["That detail cannot be corrected here."] }));
@@ -180,14 +178,14 @@ public sealed class ProfileService : IProfileService
         StudentDocument? support = documentId is { } id ? await _records.FindDocumentAsync(studentId, id, cancellationToken) : null;
         var request = new ProfileChangeRequest
         {
-            StudentId = studentId, FieldName = field, CurrentValue = CurrentValue(student, field), RequestedValue = requested.Trim(), Reason = reason,
+            StudentId = studentId, FieldName = field, CurrentValue = StudentCorrections.CurrentValue(student, field), RequestedValue = requested.Trim(), Reason = reason,
             SupportingDocumentId = support?.Id, Status = ChangeRequestStatus.Submitted,
         };
         _records.AddCorrection(request);
         var item = await _workItems.AddAsync(
-            WorkItemType.ProfileCorrection, Priority.Normal, $"{student.FirstName} {student.LastName} asked to change {field}", studentId, nameof(ProfileChangeRequest), request.Id, cancellationToken);
+            WorkItemType.ProfileCorrection, Priority.Normal, $"{student.FirstName} {student.LastName} asked to change their {StudentCorrections.Words(field)}", studentId, WorkItemFactory.CorrectionEntity, request.Id, cancellationToken);
         request.WorkQueueItemId = item.Id;
-        AddEvent(student, $"You asked DHE to correct your {Words(field)}.");
+        AddEvent(student, $"You asked DHE to correct your {StudentCorrections.Words(field)}.");
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return ServiceResult<ProfileDto>.Ok(await BuildAsync(student, cancellationToken));
     }
@@ -210,7 +208,7 @@ public sealed class ProfileService : IProfileService
         var priorities = Names(Priorities(preference), priorityLabels);
         var interests = Names((preference?.InterestAreas ?? []).Select(a => a.Code), areaLabels);
         var regionText = Names(RegionCodes(preference), Regions.ToDictionary(r => r.Code, r => r.Label));
-        var address = string.Join(", ", new[] { student.AddressLine1, student.AddressLine2, student.City, $"{student.State} {student.PostalCode}" }.Where(p => !string.IsNullOrWhiteSpace(p)));
+        var address = StudentCorrections.FormatAddress(student.AddressLine1, student.AddressLine2, student.City, student.State, student.PostalCode);
         const string NotChosen = "Not chosen yet";
 
         var hints = new List<string>();
@@ -279,24 +277,6 @@ public sealed class ProfileService : IProfileService
 
     private static PreferencesDto ToPreferences(StudentPreference? p) =>
         new(Priorities(p), (p?.InterestAreas ?? []).Select(a => a.Code).ToList(), RegionCodes(p), p?.HousingInterest);
-
-    private static string CurrentValue(Student s, string field) => field switch
-    {
-        "FirstName" => s.FirstName,
-        "MiddleName" => s.MiddleName ?? string.Empty,
-        "LastName" => s.LastName,
-        "DateOfBirth" => s.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        "HighSchool" => s.HighSchool?.Name ?? string.Empty,
-        "GraduationYear" => s.GraduationYear.ToString(CultureInfo.InvariantCulture),
-        "Address" => string.Join(", ", new[] { s.AddressLine1, s.AddressLine2, s.City, $"{s.State} {s.PostalCode}" }.Where(p => !string.IsNullOrWhiteSpace(p))),
-        _ => string.Empty,
-    };
-
-    private static string Words(string field) => field switch
-    {
-        "FirstName" => "legal first name", "MiddleName" => "middle name", "LastName" => "legal last name", "DateOfBirth" => "date of birth",
-        "HighSchool" => "high school", "GraduationYear" => "graduation year", "Address" => "address", _ => field,
-    };
 
     private void AddEvent(Student student, string summary) =>
         _records.AddEvent(new ClaimEvent { StudentId = student.Id, EventType = ClaimEventType.ProfileUpdated, Summary = summary, ActorType = ActorType.Student, OccurredAt = _clock.UtcNow });

@@ -12,6 +12,9 @@ public static class LinkErrorCodes
     /// <summary>No matched record to ask identity questions about, or the question set is unknown or expired.</summary>
     public const string NoCandidate = "LINK_NO_CANDIDATE";
 
+    /// <summary>The date of birth entered with an invitation link does not match the record.</summary>
+    public const string DateOfBirthMismatch = "LINK_DOB_MISMATCH";
+
     /// <summary>The record is locked after too many failed identity question sets.</summary>
     public const string Locked = "LINK_LOCKED";
 

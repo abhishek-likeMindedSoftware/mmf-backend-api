@@ -30,14 +30,27 @@ public sealed class DatabaseSeederTests : IDisposable
         (await db.InterestAreas.CountAsync()).Should().Be(8);
         (await db.ProgramSettings.CountAsync()).Should().Be(1);
         (await db.AppRoles.CountAsync()).Should().Be(7);
-        (await db.ContentBlocks.CountAsync()).Should().Be(7);
+        (await db.ContentBlocks.CountAsync()).Should().Be(8);
+        (await db.ContentBlocks.Where(b => b.Key == ContentBlockKeys.ClaimNextSteps).OrderBy(b => b.Version).Select(b => b.Status).ToListAsync())
+            .Should().Equal(PublishStatus.Retired, PublishStatus.Published);
+        (await db.IdentityQuestions.Select(q => q.SourceField).ToListAsync())
+            .Should().BeEquivalentTo(IdentityQuestionSources.DistractorRuleBySource.Keys);
+        (await db.IdentityQuestions.ToListAsync())
+            .Should().OnlyContain(q => IdentityQuestionSources.DistractorRuleBySource[q.SourceField] == q.DistractorRule);
         (await db.AcknowledgmentTemplates.CountAsync()).Should().Be(3);
         (await db.ConsentTemplates.CountAsync()).Should().Be(2);
-        (await db.EmailTemplates.Where(e => e.Status == PublishStatus.Published).CountAsync()).Should().Be(8);
+        (await db.EmailTemplates.Where(e => e.Status == PublishStatus.Published).CountAsync()).Should().Be(10);
         (await db.IdentityQuestions.CountAsync(q => q.IsSchoolHistory)).Should().Be(3);
         (await db.IdentityQuestions.CountAsync()).Should().Be(6);
         (await db.TaskTemplates.CountAsync()).Should().Be(10);
-        (await db.LookupValues.Select(l => l.Category).Distinct().CountAsync()).Should().Be(10);
+        (await db.LookupValues.Select(l => l.LookupCategoryId).Distinct().CountAsync()).Should().Be(10);
+        var categories = await db.LookupCategories.ToListAsync();
+        categories.Select(c => c.Code).Should().BeEquivalentTo(await db.LookupValues.Select(l => l.LookupCategory.Code).Distinct().ToListAsync());
+        (await db.LookupValues.CountAsync(l => l.LookupCategory.Code == LookupCategories.Language)).Should().Be(5);
+        categories.Where(c => c.IsSystem).Select(c => c.Code).Should().BeEquivalentTo(
+            [LookupCategories.Priority, LookupCategories.Relationship, LookupCategories.Language, LookupCategories.WithdrawReason, LookupCategories.CorrectionReason]);
+        categories.Single(c => c.Code == LookupCategories.UmlOrientation).Name.Should().Be("UMass Lowell orientation dates");
+        categories.Should().OnlyContain(c => c.IsActive);
 
         // Profile templates (B7a, plus the B7b question types): the same configuration as the console mock.
         (await db.ProfileQuestions.CountAsync()).Should().Be(34);
@@ -195,6 +208,34 @@ public sealed class DatabaseSeederTests : IDisposable
 
         // Nothing left to change: the next run with the same password is a no-op.
         (await SeedAsync(SeedTestHost.Settings(demoPassword: changed))).Should().Be(SeedOutcome.AlreadySeeded);
+    }
+
+    [Fact]
+    public async Task Gives_claim_next_steps_its_version_history_on_a_database_seeded_before_it_had_one()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+
+        // An older seed had only a Published version 1 (soft delete, so the repair sees only the live versions).
+        await using (var db = _db.NewContext())
+        {
+            var blocks = await db.ContentBlocks.Where(b => b.Key == ContentBlockKeys.ClaimNextSteps).OrderBy(b => b.Version).ToListAsync();
+            db.ContentBlocks.Remove(blocks[1]);
+            await db.SaveChangesAsync();
+            blocks[0].Status = PublishStatus.Published;
+            await db.SaveChangesAsync();
+        }
+
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+
+        await using (var check = _db.NewContext())
+        {
+            var versions = await check.ContentBlocks.Where(b => b.Key == ContentBlockKeys.ClaimNextSteps).OrderBy(b => b.Version).ToListAsync();
+            versions.Select(b => (b.Version, b.Status)).Should().Equal((1, PublishStatus.Retired), (2, PublishStatus.Published));
+            versions[1].BodyMarkdown.Should().Contain("{{institution}}").And.Contain("checklist");
+        }
+
+        // Done once: the next run changes nothing.
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.AlreadySeeded);
     }
 
     [Fact]

@@ -1,7 +1,9 @@
+using MyMassFuture.Application.Services.Grid;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.DTOs.Claims;
 using MyMassFuture.Shared.DTOs.Profiles;
 using MyMassFuture.Shared.DTOs.Common;
+using MyMassFuture.Shared.DTOs.Grid;
 using MyMassFuture.Shared.DTOs.Records;
 
 namespace MyMassFuture.Application.Interfaces.Services;
@@ -34,6 +36,7 @@ public interface IDocumentService
     Task<ServiceResult<StudentDocumentDto>> UploadAsync(string fileName, long length, Stream content, Guid? requestId, CancellationToken cancellationToken);
     Task<ServiceResult> DeleteAsync(Guid documentId, CancellationToken cancellationToken);
     Task<ServiceResult<DocumentFileDto>> OpenAsync(Guid documentId, CancellationToken cancellationToken);
+    Task<ServiceResult<FileLinkDto>> LinkAsync(Guid documentId, CancellationToken cancellationToken);
 }
 
 public interface IMessageService
@@ -55,13 +58,27 @@ public interface IConsoleMessageService
 }
 
 /// <summary>Document requests from the staff side: ask a student for a document, then accept or return what they upload.</summary>
+/// <summary>
+/// Document requests from the staff side (DHE_CONSOLE_PLAN.md section 8.3): DHE staff see every request, a college only its own
+/// (scoped from the token; another college's request is not found). Program Administrators, Operations Analysts and
+/// Institution Users ask, accept and send back; Read-only staff only look.
+/// </summary>
 public interface IConsoleDocumentService
 {
-    Task<ServiceResult<IReadOnlyList<ConsoleDocumentRequestDto>>> ListAsync(CancellationToken cancellationToken);
-    Task<ServiceResult<ConsoleDocumentRequestDto>> CreateAsync(CreateDocumentRequestRequest request, CancellationToken cancellationToken);
-    Task<ServiceResult<ConsoleDocumentRequestDto>> AcceptAsync(Guid requestId, CancellationToken cancellationToken);
-    Task<ServiceResult<ConsoleDocumentRequestDto>> ReturnAsync(Guid requestId, ReturnDocumentRequest request, CancellationToken cancellationToken);
+    Task<ServiceResult<GridResult<ConsoleDocumentRequestDto>>> GetPageAsync(GridQuery query, CancellationToken cancellationToken);
+    Task<ServiceResult<IReadOnlyList<ColumnValueDto>>> GetValuesAsync(GridValuesQuery query, CancellationToken cancellationToken);
+    Task<ServiceResult<GridFile>> ExportAsync(GridExportQuery query, CancellationToken cancellationToken);
+    Task<ServiceResult<ConsoleDocumentRequestDetailDto>> GetAsync(Guid requestId, CancellationToken cancellationToken);
+    Task<ServiceResult<ConsoleDocumentRequestDetailDto>> CreateAsync(CreateDocumentRequestRequest request, CancellationToken cancellationToken);
+    Task<ServiceResult<ConsoleDocumentRequestDetailDto>> AcceptAsync(Guid requestId, CancellationToken cancellationToken);
+    Task<ServiceResult<ConsoleDocumentRequestDetailDto>> ReturnAsync(Guid requestId, ReturnDocumentRequest request, CancellationToken cancellationToken);
+
+    /// <summary>The newest upload for a request.</summary>
     Task<ServiceResult<DocumentFileDto>> OpenAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>One student document by its id (audited as <c>Document.Opened</c>).</summary>
+    Task<ServiceResult<DocumentFileDto>> OpenDocumentAsync(Guid documentId, CancellationToken cancellationToken);
+    Task<ServiceResult<FileLinkDto>> LinkDocumentAsync(Guid documentId, CancellationToken cancellationToken);
 }
 
 public interface INotificationService

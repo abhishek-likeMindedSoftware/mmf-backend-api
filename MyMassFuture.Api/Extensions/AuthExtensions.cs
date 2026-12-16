@@ -23,6 +23,13 @@ public static class AuthExtensions
         AddValidatedSettings<AuthSettings>(services, configuration, AuthSettings.SectionName);
         AddValidatedSettings<AppLinkSettings>(services, configuration, AppLinkSettings.SectionName);
         AddValidatedSettings<EmailSettings>(services, configuration, EmailSettings.SectionName);
+        services.AddOptions<SendGridSettings>()
+            .Bind(configuration.GetSection(SendGridSettings.SectionName))
+            .Validate<IOptions<EmailSettings>>(
+                (sendGrid, email) => !email.Value.UsesSendGrid
+                    || (!string.IsNullOrWhiteSpace(sendGrid.ApiKey) && !string.IsNullOrWhiteSpace(sendGrid.SenderEmail)),
+                "SendGrid:ApiKey and SendGrid:SenderEmail are required when Email:Provider is SendGrid.")
+            .ValidateOnStart();
         services.AddOptions<DemoSettings>().Bind(configuration.GetSection(DemoSettings.SectionName));
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -155,6 +162,9 @@ public static class AuthExtensions
                 .RequireClaim(MmfClaimTypes.InstitutionId))
             .AddPolicy(PolicyConstants.DeliveryReader, p => p
                 .RequireRole([.. RoleConstants.StaffRoles, RoleConstants.InstitutionUser])
+                .RequireClaim(MmfClaimTypes.App, AppNames.Console))
+            .AddPolicy(PolicyConstants.AuditReader, p => p
+                .RequireRole(RoleConstants.AuditReaderRoles)
                 .RequireClaim(MmfClaimTypes.App, AppNames.Console));
 
         // Scoped: it reads the link status through the request's IAuthService.

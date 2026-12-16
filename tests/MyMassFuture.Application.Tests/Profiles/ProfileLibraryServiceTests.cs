@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Profiles;
@@ -140,8 +141,45 @@ public sealed class ProfileLibraryServiceTests : IAsyncLifetime
 
         staff.Data!.Institutions.Should().HaveCount(28);
         staff.Data.Terms.Select(t => t.Code).Should().Contain("FA2027");
-        staff.Data.ChoiceCategories.Single(c => c.Code == "SupportNeeds").Choices.Select(c => c.Code).Should().Contain("HELP_WITH_FINANCIAL_AID");
+        var supportNeeds = staff.Data.ChoiceCategories.Single(c => c.Code == "SupportNeeds");
+        supportNeeds.Name.Should().Be("Support needs");
+        supportNeeds.Choices.Select(c => c.Code).Should().Contain("HELP_WITH_FINANCIAL_AID");
         college.Data!.Institutions.Select(i => i.Code).Should().Equal("UML");
+    }
+
+    [Fact]
+    public async Task The_lookups_list_every_active_category_with_its_name_even_with_no_values()
+    {
+        await _host.Query(async db =>
+        {
+            db.LookupCategories.Add(new LookupCategory { Code = "FavoriteColor", Name = "Favorite colors", SortOrder = 50 });
+            db.LookupCategories.Add(new LookupCategory { Code = "OldList", Name = "Old list", SortOrder = 51, IsActive = false });
+            return await db.SaveChangesAsync();
+        });
+
+        var lookups = await _host.Lookups(ProfileTestHost.Analyst(), s => s.GetLookupsAsync(default));
+
+        var favorite = lookups.Data!.ChoiceCategories.Single(c => c.Code == "FavoriteColor");
+        favorite.Name.Should().Be("Favorite colors");
+        favorite.Choices.Should().BeEmpty();
+        lookups.Data.ChoiceCategories.Should().NotContain(c => c.Code == "OldList");
+    }
+
+    [Fact]
+    public async Task A_choice_question_needs_an_active_lookup_category()
+    {
+        await _host.Query(async db =>
+        {
+            db.LookupCategories.Add(new LookupCategory { Code = "OldList", Name = "Old list", SortOrder = 51, IsActive = false });
+            return await db.SaveChangesAsync();
+        });
+
+        (await CreateQuestionAsync("unknown_list", ProfileFieldType.SingleChoice, new ProfileQuestionConfig(), "NotAList"))
+            .ErrorCode.Should().Be(ErrorCodes.ValidationFailed);
+        (await CreateQuestionAsync("inactive_list", ProfileFieldType.SingleChoice, new ProfileQuestionConfig(), "OldList"))
+            .ErrorCode.Should().Be(ErrorCodes.ValidationFailed);
+        var created = await CreateQuestionAsync("contact_window", ProfileFieldType.SingleChoice, new ProfileQuestionConfig(), "ContactTime");
+        created.Success.Should().BeTrue(created.Message);
     }
 
     [Fact]

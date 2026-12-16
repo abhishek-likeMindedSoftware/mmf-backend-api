@@ -56,6 +56,12 @@ public interface IOfferFileRepository
     /// <summary>The audit entries of the file and the changes to its rows, newest first.</summary>
     Task<IReadOnlyList<AuditEntryDto>> GetHistoryAsync(Guid offerFileId, int max, CancellationToken cancellationToken);
 
+    /// <summary>The offer with its cost and aid items (console Offer detail and Withdraw), tracked when <paramref name="forUpdate"/>; null when unknown.</summary>
+    Task<Offer?> FindOfferAsync(Guid offerId, bool forUpdate, CancellationToken cancellationToken);
+
+    /// <summary>The number of the newest claim on the offer that is not withdrawn, or null.</summary>
+    Task<string?> GetActiveClaimNumberAsync(Guid offerId, CancellationToken cancellationToken);
+
     void Add(OfferFile file);
 
     void AddRecords(IEnumerable<OfferFileRecord> records);

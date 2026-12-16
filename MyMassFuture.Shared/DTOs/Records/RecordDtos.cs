@@ -81,6 +81,9 @@ public sealed record DocumentsDto(
 
 public sealed record DocumentFileDto(string FileName, string ContentType, Stream Content);
 
+/// <summary>A SAS URL for one stored file; a null <c>Url</c> means read the bytes from the matching <c>/file</c> endpoint.</summary>
+public sealed record FileLinkDto(string? Url, string FileName);
+
 // ---------- messages ----------
 
 public sealed record ThreadSummaryDto(

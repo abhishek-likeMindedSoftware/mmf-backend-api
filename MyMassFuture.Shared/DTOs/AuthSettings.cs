@@ -48,25 +48,43 @@ public sealed class DemoSettings
 
 /// <summary>
 /// The <c>Email</c> configuration section. <c>Pickup</c> writes each email as an .eml file to
-/// <see cref="PickupDirectory"/> (Development and Demo). The SendGrid provider and the captured console outbox
-/// come with notifications in task B12.
+/// <see cref="PickupDirectory"/> (Development and Demo); <c>SendGrid</c> sends it, using <see cref="SendGridSettings"/>.
 /// </summary>
-public sealed class EmailSettings
+public sealed class EmailSettings : IValidatableObject
 {
     public const string SectionName = "Email";
     public const string PickupProvider = "Pickup";
+    public const string SendGridProvider = "SendGrid";
 
     [Required(ErrorMessage = "Email:Provider is missing.")]
-    [RegularExpression("^Pickup$", ErrorMessage = "Email:Provider must be Pickup until the SendGrid provider is added (B12).")]
+    [RegularExpression("^(Pickup|SendGrid)$", ErrorMessage = "Email:Provider must be Pickup or SendGrid.")]
     public string Provider { get; set; } = string.Empty;
 
     /// <summary>Required for the Pickup provider. A relative path is under the API's content root.</summary>
     public string? PickupDirectory { get; set; }
 
-    [Required(ErrorMessage = "Email:FromAddress is missing.")]
-    [EmailAddress]
+    /// <summary>Pickup only; SendGrid uses <see cref="SendGridSettings.SenderEmail"/>.</summary>
     public string FromAddress { get; set; } = string.Empty;
 
-    [Required]
     public string FromName { get; set; } = string.Empty;
+
+    public bool UsesSendGrid => Provider == SendGridProvider;
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!UsesSendGrid && (string.IsNullOrWhiteSpace(FromAddress) || !new EmailAddressAttribute().IsValid(FromAddress)))
+        {
+            yield return new ValidationResult("Email:FromAddress is missing or not an email address.", [nameof(FromAddress)]);
+        }
+    }
+}
+
+/// <summary>The <c>SendGrid</c> configuration section, needed when <c>Email:Provider</c> is SendGrid.</summary>
+public sealed class SendGridSettings
+{
+    public const string SectionName = "SendGrid";
+
+    public string ApiKey { get; set; } = string.Empty;
+    public string SenderEmail { get; set; } = string.Empty;
+    public string SenderName { get; set; } = "MyMassFuture";
 }

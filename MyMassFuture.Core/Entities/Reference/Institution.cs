@@ -16,7 +16,19 @@ public class Institution : BaseEntity
 
     public InstitutionSegment Segment { get; set; }
     public Region Region { get; set; }
+
+    /// <summary>Street address of the main campus. Null on colleges saved before addresses were kept; the console asks for it on the next save.</summary>
+    public string? AddressLine1 { get; set; }
+
+    public string? AddressLine2 { get; set; }
     public string City { get; set; } = string.Empty;
+
+    /// <summary>Two-letter US state code, e.g. <c>MA</c>.</summary>
+    public string? State { get; set; }
+
+    /// <summary>ZIP code: 5 digits, or ZIP+4.</summary>
+    public string? PostalCode { get; set; }
+
     public decimal Latitude { get; set; }
     public decimal Longitude { get; set; }
     public bool HousingAvailable { get; set; }

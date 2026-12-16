@@ -320,10 +320,11 @@ public sealed class ProfileLibraryService : IProfileLibraryService
         IReadOnlyCollection<string> choiceCodes = [];
         if (category is not null)
         {
+            // Only active Lookup Categories are listed, so an unknown or inactive list is refused.
             var categories = await _reference.GetChoiceCategoriesAsync(cancellationToken);
             if (categories.FirstOrDefault(c => c.Code == category) is not { } found)
             {
-                return Invalid("Unknown list of choices.");
+                return Invalid("Choose an active list of choices from Lookup Categories.");
             }
 
             choiceCodes = found.Choices.Select(c => c.Code).ToHashSet(StringComparer.Ordinal);

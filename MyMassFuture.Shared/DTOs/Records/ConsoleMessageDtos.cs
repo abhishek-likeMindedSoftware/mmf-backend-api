@@ -1,3 +1,4 @@
+using MyMassFuture.Shared.DTOs.Common;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Shared.DTOs.Records;
@@ -17,9 +18,18 @@ public sealed record ReplyRequest(string? Body);
 
 // ---------- document requests (staff side) ----------
 
+/// <summary>One document request: a grid row, and the Student 360 list. <c>UploadedFileName</c> is the newest upload; <c>UploadCount</c> counts every upload still kept.</summary>
 public sealed record ConsoleDocumentRequestDto(
     Guid Id, Guid StudentId, string StudentName, string SasidLast4, string Title, string? Instructions, string RequestedBy, DocumentRequestStatus Status,
-    DateOnly? DueDate, DateTime? RequestedAt, string? ReturnReason, string? ReviewedBy, DateTime? ReviewedAt, string? UploadedFileName, bool CanReview);
+    DateOnly? DueDate, DateTime? RequestedAt, string? ReturnReason, string? ReviewedBy, DateTime? ReviewedAt, string? UploadedFileName, bool CanReview,
+    int UploadCount);
+
+/// <summary>
+/// One request with every file the student uploaded for it, newest first (each opens through <c>GET /console/documents/{id}/file</c>),
+/// and the Accept and Return actions.
+/// </summary>
+public sealed record ConsoleDocumentRequestDetailDto(
+    ConsoleDocumentRequestDto Request, IReadOnlyList<StudentDocumentDto> Uploads, IReadOnlyList<ActionStateDto> Actions);
 
 public sealed record CreateDocumentRequestRequest(string? Sasid, string? Title, string? Instructions, DateOnly? DueDate);
 

@@ -103,8 +103,10 @@ public static class OfferFileValidator
     {
         [OfferFileLayout.Sasid] = "SASID",
         [OfferFileLayout.InstitutionCode] = "Institution code",
+        [OfferFileLayout.ProgramCode] = "Program code",
         [OfferFileLayout.TermCode] = "Term code",
         [OfferFileLayout.OfferType] = "Offer type",
+        [OfferFileLayout.AdditionalStepNote] = "Additional step note",
         [OfferFileLayout.Tuition] = "Tuition",
         [OfferFileLayout.MandatoryFees] = "Mandatory fees",
         [OfferFileLayout.Housing] = "Housing",
@@ -115,11 +117,16 @@ public static class OfferFileValidator
         [OfferFileLayout.Pell] = "Pell",
         [OfferFileLayout.MassGrantPlus] = "MASSGrant Plus",
         [OfferFileLayout.InstitutionalGrant] = "Institutional grant",
+        [OfferFileLayout.OtherGrantName] = "Other grant name",
         [OfferFileLayout.OtherGrantAmount] = "Other grant amount",
     };
 
-    /// <summary>Checks one row (already <see cref="OfferFileLayout.Normalize"/>d). Duplicates are checked across the file, not here.</summary>
-    public static CheckedOfferRow Check(IReadOnlyDictionary<string, string> raw, OfferFileLookups lookups)
+    /// <summary>
+    /// Checks one row (already <see cref="OfferFileLayout.Normalize"/>d). Duplicates are checked across the file, not here.
+    /// <paramref name="requiredColumns"/> are the columns the offer file source's field mappings mark required, on top of the
+    /// layout's own (<see cref="OfferFileField.AlwaysRequired"/>).
+    /// </summary>
+    public static CheckedOfferRow Check(IReadOnlyDictionary<string, string> raw, OfferFileLookups lookups, IReadOnlySet<string>? requiredColumns = null)
     {
         ArgumentNullException.ThrowIfNull(raw);
         ArgumentNullException.ThrowIfNull(lookups);
@@ -134,6 +141,14 @@ public static class OfferFileValidator
             if (Value(column).Length == 0)
             {
                 errors.Add($"{Labels[column]} is missing");
+            }
+        }
+
+        foreach (var field in OfferFileLayout.Fields)
+        {
+            if (!field.AlwaysRequired && requiredColumns?.Contains(field.Column) == true && Value(field.Column).Length == 0)
+            {
+                errors.Add($"{Labels[field.Column]} is missing");
             }
         }
 
@@ -207,7 +222,9 @@ public static class OfferFileValidator
     /// Reprocess failed rows). Rows are taken in row order; the first row for a SASID and college wins and later ones are
     /// Duplicate. A failed row that now passes becomes Fixed. Then the file's counts and status are updated.
     /// </summary>
-    public static void ValidateFile(OfferFile file, IReadOnlyList<OfferFileRecord> records, OfferFileLookups lookups, bool onlyFailed, DateTime now)
+    public static void ValidateFile(
+        OfferFile file, IReadOnlyList<OfferFileRecord> records, OfferFileLookups lookups, bool onlyFailed, DateTime now,
+        IReadOnlySet<string>? requiredColumns = null)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(records);
@@ -233,7 +250,7 @@ public static class OfferFileValidator
             }
 
             var raw = ReadRaw(record);
-            var checkedRow = Check(raw, lookups);
+            var checkedRow = Check(raw, lookups, requiredColumns);
             var passStatus = IsFailed(record.Status) || record.Status == RecordStatus.Fixed ? RecordStatus.Fixed : RecordStatus.Valid;
             if (checkedRow.DuplicateKey is { } key && owners.TryGetValue(key, out var ownerRow) && ownerRow != record.RowNumber)
             {
@@ -261,13 +278,14 @@ public static class OfferFileValidator
     /// the same SASID and college, otherwise Error with the new messages. Then the file's counts are updated.
     /// </summary>
     public static void FixRecord(
-        OfferFile file, OfferFileRecord record, IReadOnlyList<OfferFileRecord> fileRecords, IReadOnlyDictionary<string, string> rawData, OfferFileLookups lookups)
+        OfferFile file, OfferFileRecord record, IReadOnlyList<OfferFileRecord> fileRecords, IReadOnlyDictionary<string, string> rawData, OfferFileLookups lookups,
+        IReadOnlySet<string>? requiredColumns = null)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(fileRecords);
         var raw = OfferFileLayout.Normalize(rawData);
-        var checkedRow = Check(raw, lookups);
+        var checkedRow = Check(raw, lookups, requiredColumns);
         var owner = checkedRow.DuplicateKey is { } key
             ? fileRecords
                 .Where(r => r.Id != record.Id && !IsFailed(r.Status))

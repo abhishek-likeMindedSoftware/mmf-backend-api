@@ -74,6 +74,9 @@ public enum ChannelType { RestApi, Sftp, Crm }
 
 public enum DeliveryStatus { Queued, Sent, Delivered, Failed, Acknowledged }
 
+/// <summary>What a delivery tells the college: a claim, or that the student withdrew it (payload <c>"action"</c>).</summary>
+public enum DeliveryAction { Claim, Withdraw }
+
 // ---------- 7. Tasks and documents ----------
 
 public enum TaskStage { ReviewOffers, Claim, AfterClaim, GetReady }
@@ -101,6 +104,8 @@ public enum NotificationType { Deadline, Offer, Claim, Document, Message, Profil
 public enum NotificationChannel { InApp, Email, Sms }
 
 public enum NotificationStatus { Queued, Sent, Failed, Read }
+
+public enum NotificationLogStatus { Sent, Failed }
 
 public enum ThreadCategory { Question, General, DocumentRequest }
 
@@ -173,3 +178,8 @@ public enum ProfileSubmissionStatus { InProgress, Completed }
 
 /// <summary>Who a console role is for: DHE staff (every college) or college users (one college).</summary>
 public enum RoleAudience { Staff, Institution }
+
+// ---------- Console overview ----------
+
+/// <summary>A stage of the Overview's linking funnel (DHE_CONSOLE_PLAN.md section 8.2, <c>OverviewDto.funnel</c>).</summary>
+public enum OverviewFunnelStage { Offers, Linked, ClaimStarted, Submitted }

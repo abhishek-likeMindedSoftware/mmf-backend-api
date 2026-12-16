@@ -29,6 +29,16 @@ public static class ReferenceFieldRules
     public const string SlugMessage = "Use lowercase letters and numbers separated by single hyphens.";
     public const string SecretNamePattern = "^[A-Za-z0-9-]+$";
     public const string SecretNameMessage = "Enter the key vault secret name (letters, numbers and hyphens), never the secret itself.";
+    public const string LookupCategoryCodePattern = "^[A-Z][A-Za-z0-9]*$";
+    public const string LookupCategoryCodeMessage = "Use letters and numbers with no spaces, starting with a capital letter, such as SupportNeeds.";
+    public const string StatePattern = "^[A-Z]{2}$";
+    public const string StateMessage = "Choose the state.";
+    public const string PostalCodePattern = "^[0-9]{5}(-[0-9]{4})?$";
+    public const string PostalCodeMessage = "Enter a 5-digit ZIP code, such as 01970, or ZIP+4.";
+    public const int AddressLineMax = 120;
+    /// <summary>Latitude and longitude are stored as decimal(9,6).</summary>
+    public const int CoordinateDecimals = 6;
+    public const string CoordinateMessage = "Use up to 6 digits after the decimal point.";
 }
 
 public sealed class InstitutionDto
@@ -50,8 +60,21 @@ public sealed class InstitutionDto
     public InstitutionSegment Segment { get; set; }
     public Region Region { get; set; }
 
+    /// <summary>Required on save; null only on colleges saved before addresses were kept.</summary>
+    [Required, MaxLength(ReferenceFieldRules.AddressLineMax)]
+    public string? AddressLine1 { get; set; }
+
+    [MaxLength(ReferenceFieldRules.AddressLineMax)]
+    public string? AddressLine2 { get; set; }
+
     [Required, MaxLength(80)]
     public string City { get; set; } = string.Empty;
+
+    [Required, RegularExpression(ReferenceFieldRules.StatePattern, ErrorMessage = ReferenceFieldRules.StateMessage)]
+    public string? State { get; set; }
+
+    [Required, MaxLength(10), RegularExpression(ReferenceFieldRules.PostalCodePattern, ErrorMessage = ReferenceFieldRules.PostalCodeMessage)]
+    public string? PostalCode { get; set; }
 
     [Range(-90, 90)]
     public decimal Latitude { get; set; }
@@ -160,9 +183,15 @@ public sealed class LookupValueDto
 {
     public Guid Id { get; set; }
 
-    /// <summary>One of the lookup lists (<c>LookupCategories</c>).</summary>
-    [Required, MaxLength(40)]
+    /// <summary>The id of an active <see cref="LookupCategoryDto"/>: the list the value belongs to. Fixed once created.</summary>
+    [Required]
+    public Guid LookupCategoryId { get; set; }
+
+    /// <summary>The list's code (<c>SupportNeeds</c>); read only, ignored on save.</summary>
     public string Category { get; set; } = string.Empty;
+
+    /// <summary>The list's name ("Support needs"); read only, ignored on save.</summary>
+    public string CategoryName { get; set; } = string.Empty;
 
     [Required, MaxLength(40), RegularExpression(ReferenceFieldRules.CodePattern, ErrorMessage = ReferenceFieldRules.CodeMessage)]
     public string Code { get; set; } = string.Empty;
@@ -174,6 +203,39 @@ public sealed class LookupValueDto
     public int SortOrder { get; set; }
 
     public bool IsActive { get; set; } = true;
+}
+
+/// <summary>
+/// A lookup list (LookupCategory): the lists lookup values and profile choice questions use. The code is fixed once
+/// created; a system list or a list active questions use stays active.
+/// </summary>
+public sealed class LookupCategoryDto
+{
+    public Guid Id { get; set; }
+
+    [Required, MaxLength(40), RegularExpression(ReferenceFieldRules.LookupCategoryCodePattern, ErrorMessage = ReferenceFieldRules.LookupCategoryCodeMessage)]
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>Plural, sentence case ("Support needs").</summary>
+    [Required, MaxLength(100)]
+    public string Name { get; set; } = string.Empty;
+
+    [MaxLength(300)]
+    public string? Description { get; set; }
+
+    /// <summary>The program depends on this list; read only, ignored on save (lists added in the console are never system lists).</summary>
+    public bool IsSystem { get; set; }
+
+    [Range(0, 10_000)]
+    public int SortOrder { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    /// <summary>Active values in the list; read only.</summary>
+    public int ValueCount { get; set; }
+
+    /// <summary>Active profile questions that take their choices from the list; read only.</summary>
+    public int QuestionCount { get; set; }
 }
 
 public sealed class ChannelDto

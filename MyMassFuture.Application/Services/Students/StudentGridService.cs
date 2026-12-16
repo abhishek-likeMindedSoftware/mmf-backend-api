@@ -25,6 +25,8 @@ public sealed class StudentGridService : IStudentGridService
             .Field("firstName", "First name", s => s.FirstName)
             .Field("preferredName", "Preferred name", s => s.PreferredName)
             .Field("sasidLast4", "SASID (last 4)", s => s.SasidLast4)
+            .Field("email", "Email", s => s.Email)
+            .Field("mobilePhone", "Phone", s => s.MobilePhone)
             .Field("highSchool", "High school", s => s.HighSchool)
             .Field("district", "District", s => s.District)
             .Field("classYear", "Class year", s => s.ClassYear)
@@ -64,6 +66,8 @@ public sealed class StudentGridService : IStudentGridService
         FirstName = s.FirstName,
         PreferredName = s.PreferredName,
         SasidLast4 = s.SasidLast4,
+        Email = s.Email,
+        MobilePhone = s.MobilePhone,
         HighSchool = s.HighSchool,
         District = s.District,
         ClassYear = s.ClassYear,

@@ -43,4 +43,17 @@ public static class ErrorCodes
 
     /// <summary>A grid export would hold more rows than the export limit (DHE_CONSOLE_PLAN.md section 8.1).</summary>
     public const string ExportTooLarge = "EXPORT_TOO_LARGE";
+
+    /// <summary>Report builder: a row, column, value or filter field that the dataset does not offer.</summary>
+    public const string ReportFieldUnknown = "REPORT_FIELD_UNKNOWN";
+
+    /// <summary>Report builder: more groups (or pivot columns) than one result may hold.</summary>
+    public const string ReportTooManyGroups = "REPORT_TOO_MANY_GROUPS";
+
+    /// <summary>Resend confirmation: the student has no Submitted, Delivered or Acknowledged claim.</summary>
+    public const string NoSubmittedClaim = "NO_SUBMITTED_CLAIM";
+
+    /// <summary>Resend confirmation: neither the claim nor the student has an email address.</summary>
+    public const string NoContactEmail = "NO_CONTACT_EMAIL";
+    public const string EmailNotSent = "EMAIL_NOT_SENT";
 }

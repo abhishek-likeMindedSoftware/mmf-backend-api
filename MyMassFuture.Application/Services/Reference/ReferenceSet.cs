@@ -23,6 +23,9 @@ internal interface IReferenceSet<TDto>
     /// <summary>The route segment and grid name (<c>institutions</c>).</summary>
     string Key { get; }
 
+    /// <summary>Only administrators read it (the Rules sets); every DHE staff role reads the others.</summary>
+    bool AdministratorsOnly { get; }
+
     GridDefinition<TDto, TDto> Grid { get; }
 
     IQueryable<TDto> Rows(IReferenceDataRepository data);
@@ -43,12 +46,17 @@ internal abstract class ReferenceSet<TEntity, TDto> : IReferenceSet<TDto>
 
     public abstract string Key { get; }
 
+    public virtual bool AdministratorsOnly => false;
+
     public abstract GridDefinition<TDto, TDto> Grid { get; }
 
-    /// <summary>The entity as its DTO, in one SQL projection the grid composes on.</summary>
-    protected abstract Expression<Func<TEntity, TDto>> Projection { get; }
+    /// <summary>
+    /// The entity as its DTO, in one SQL projection the grid composes on. <paramref name="data"/> gives a set that shows
+    /// values from another table (a lookup value's list name, a list's value count) a correlated subquery.
+    /// </summary>
+    protected abstract Expression<Func<TEntity, TDto>> Projection(IReferenceDataRepository data);
 
-    public IQueryable<TDto> Rows(IReferenceDataRepository data) => data.Query<TEntity>().Select(Projection);
+    public IQueryable<TDto> Rows(IReferenceDataRepository data) => data.Query<TEntity>().Select(Projection(data));
 
     public async Task<ServiceResult<Guid>> SaveAsync(Guid? id, TDto item, ReferenceSaveContext context, CancellationToken cancellationToken)
     {

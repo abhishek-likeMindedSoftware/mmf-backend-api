@@ -31,7 +31,7 @@ public sealed class PickupDirectoryEmailSender : INotificationSender
         _directory = Path.GetFullPath(_settings.PickupDirectory, environment.ContentRootPath);
     }
 
-    public async Task SendEmailAsync(EmailMessage message, CancellationToken cancellationToken)
+    public async Task<EmailSendResult> SendEmailAsync(EmailMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
 
@@ -57,5 +57,6 @@ public sealed class PickupDirectoryEmailSender : INotificationSender
 
         // The subject only: the body holds single-use links.
         _logger.LogInformation("Email \"{Subject}\" written to the pickup directory {PickupDirectory}", message.Subject, _directory);
+        return EmailSendResult.Success();
     }
 }

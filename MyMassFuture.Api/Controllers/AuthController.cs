@@ -10,6 +10,7 @@ using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Auth;
+using MyMassFuture.Shared.DTOs.Students;
 
 namespace MyMassFuture.Api.Controllers;
 
@@ -19,9 +20,11 @@ public sealed class AuthController : AuthControllerBase
 {
     private readonly IAuthService _authService;
     private readonly IAccountService _accountService;
+    private readonly IInvitationService _invitations;
 
-    public AuthController(IAuthService authService, IAccountService accountService)
+    public AuthController(IAuthService authService, IAccountService accountService, IInvitationService invitations)
     {
+        _invitations = invitations;
         _authService = authService;
         _accountService = accountService;
     }
@@ -39,6 +42,20 @@ public sealed class AuthController : AuthControllerBase
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<ActionResult<ApiResponse<LoginResponse>>> RegisterGuardian(GuardianRegisterRequest request, CancellationToken cancellationToken) =>
         PortalSession(await _accountService.RegisterGuardianAsync(request, cancellationToken));
+
+    /// <summary>Who a link invitation is for. A POST, so the token is not in a URL the server logs.</summary>
+    [HttpPost("portal/invitations/preview")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
+    public async Task<ActionResult<ApiResponse<InvitationPreviewDto>>> PreviewInvitation(InvitationTokenRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _invitations.PreviewAsync(request, cancellationToken));
+
+    /// <summary>Creates the student's account from a link invitation, links their record and signs them in.</summary>
+    [HttpPost("portal/invitations/accept")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
+    public async Task<ActionResult<ApiResponse<LoginResponse>>> AcceptInvitation(AcceptInvitationRequest request, CancellationToken cancellationToken) =>
+        PortalSession(await _invitations.AcceptAsync(request, cancellationToken));
 
     [HttpPost("verify-email")]
     [AllowAnonymous]

@@ -128,10 +128,13 @@ public sealed partial class RecordingEmailSender : INotificationSender
 {
     public List<EmailMessage> Sent { get; } = [];
 
-    public Task SendEmailAsync(EmailMessage message, CancellationToken cancellationToken)
+    /// <summary>The provider refuses every send.</summary>
+    public bool Fails { get; set; }
+
+    public Task<EmailSendResult> SendEmailAsync(EmailMessage message, CancellationToken cancellationToken)
     {
         Sent.Add(message);
-        return Task.CompletedTask;
+        return Task.FromResult(Fails ? EmailSendResult.Failure("Refused.") : EmailSendResult.Success());
     }
 
     public string LastToken() => Uri.UnescapeDataString(TokenInLink().Match(Sent[^1].HtmlBody).Groups[1].Value);

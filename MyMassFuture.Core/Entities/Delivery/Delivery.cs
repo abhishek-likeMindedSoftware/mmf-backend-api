@@ -14,6 +14,9 @@ public class Delivery : BaseEntity
     public Guid ChannelId { get; set; }
     public InstitutionChannel Channel { get; set; } = null!;
 
+    /// <summary>A claim, or the withdrawal of one (payload <c>"action"</c>).</summary>
+    public DeliveryAction Action { get; set; } = DeliveryAction.Claim;
+
     public DeliveryStatus Status { get; set; } = DeliveryStatus.Queued;
     public int AttemptCount { get; set; }
     public DateTime? LastAttemptAt { get; set; }

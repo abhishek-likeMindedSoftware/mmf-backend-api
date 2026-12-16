@@ -27,6 +27,9 @@ public sealed record ConsoleClaimAcknowledgmentDto(string Title, int Version, Da
 
 public sealed record ConsoleClaimEventDto(ClaimEventType Type, string Summary, ActorType Actor, DateTime OccurredAt);
 
+/// <summary>A delivery of the claim to its college (the claim page links to <c>/deliveries/{id}</c>).</summary>
+public sealed record ConsoleClaimDeliveryDto(Guid Id, DeliveryAction Action, DeliveryStatus Status, int AttemptCount, DateTime? LastAttemptAt, DateTime CreatedAt);
+
 /// <summary>One claim as the console shows it. <c>CanAcknowledge</c> is true for the claim's own college while it is waiting.</summary>
 public sealed record ConsoleClaimDetailDto(
     string ClaimNumber,
@@ -52,4 +55,8 @@ public sealed record ConsoleClaimDetailDto(
     bool CanAcknowledge,
     IReadOnlyList<ConsoleClaimAnswerDto> CollegeAnswers,
     IReadOnlyList<ConsoleClaimAcknowledgmentDto> Acknowledgments,
-    IReadOnlyList<ConsoleClaimEventDto> Events);
+    IReadOnlyList<ConsoleClaimEventDto> Events,
+    IReadOnlyList<ConsoleClaimDeliveryDto> Deliveries);
+
+/// <summary>A Program Administrator withdraws a claim for the student: a WithdrawReason lookup code and the audit reason (10 to 500 characters).</summary>
+public sealed record WithdrawOnBehalfRequest(string ReasonCode, string Reason);

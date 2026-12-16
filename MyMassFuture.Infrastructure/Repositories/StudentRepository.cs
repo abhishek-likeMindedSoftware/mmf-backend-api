@@ -61,6 +61,7 @@ public sealed class StudentRepository : IStudentRepository
                 ? r.Student.Sasid.Substring(r.Student.Sasid.Length - SasidSuffixLength)
                 : r.Student.Sasid,
             Email = r.Student.Email,
+            MobilePhone = r.Student.MobilePhone,
             HighSchool = r.HighSchool.Name,
             District = r.HighSchool.District,
             ClassYear = r.Student.GraduationYear,
@@ -102,6 +103,18 @@ public sealed class StudentRepository : IStudentRepository
                     _db.MessageThreads.Count(t => t.StudentId == s.Id && t.Status == ThreadStatus.Open),
                     _db.ProfileChangeRequests.Count(r => r.StudentId == s.Id &&
                         (r.Status == ChangeRequestStatus.Submitted || r.Status == ChangeRequestStatus.InReview))),
+                SubmittedClaimNumber = _db.Claims
+                    .Where(c => c.StudentId == s.Id &&
+                        (c.Status == ClaimStatus.Submitted || c.Status == ClaimStatus.Delivered || c.Status == ClaimStatus.Acknowledged))
+                    .OrderByDescending(c => c.SubmittedAt)
+                    .Select(c => c.ClaimNumber)
+                    .FirstOrDefault(),
+                SubmittedClaimChangeDeadline = _db.Claims
+                    .Where(c => c.StudentId == s.Id &&
+                        (c.Status == ClaimStatus.Submitted || c.Status == ClaimStatus.Delivered || c.Status == ClaimStatus.Acknowledged))
+                    .OrderByDescending(c => c.SubmittedAt)
+                    .Select(c => (DateTime?)(c.Term.ChangeSelectionDeadlineAt ?? c.Term.ClaimDeadlineAt))
+                    .FirstOrDefault(),
             })
             .FirstOrDefaultAsync(cancellationToken);
 

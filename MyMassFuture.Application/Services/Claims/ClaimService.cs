@@ -34,11 +34,16 @@ public sealed partial class ClaimService : IClaimService
     private readonly AppLinkSettings _links;
     private readonly ICurrentUser _currentUser;
     private readonly IClock _clock;
+    private readonly IDeliveryDispatcher _deliveries;
+    private readonly IStudentEmails _emails;
 
     public ClaimService(
         IClaimRepository claims, IUnitOfWork unitOfWork, IClaimFormService forms, IClaimCollegeFormService collegeForm,
-        IPublicService content, IEmailComposer composer, IOptions<AppLinkSettings> links, ICurrentUser currentUser, IClock clock)
+        IPublicService content, IEmailComposer composer, IOptions<AppLinkSettings> links, ICurrentUser currentUser, IClock clock,
+        IDeliveryDispatcher deliveries, IStudentEmails emails)
     {
+        _emails = emails;
+        _deliveries = deliveries;
         _content = content;
         _composer = composer;
         _links = links.Value;

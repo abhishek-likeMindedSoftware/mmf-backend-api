@@ -37,10 +37,12 @@ internal static class ProfileTemplateSeed
 
     public static async Task AddAsync(MyMassFutureDbContext db, DateTime now, CancellationToken cancellationToken)
     {
+        // The lists were added in step 1; each value points at its list by id.
+        var lists = await db.LookupCategories.ToDictionaryAsync(c => c.Code, StringComparer.Ordinal, cancellationToken);
         db.LookupValues.AddRange(ChoiceLists.SelectMany(list => list.Labels.Select((label, i) =>
-            new LookupValue { Category = list.Category, Code = ChoiceCode(label), Label = label, SortOrder = i + 1 })));
+            new LookupValue { LookupCategory = lists[list.Category], Code = ChoiceCode(label), Label = label, SortOrder = i + 1 })));
         db.LookupValues.AddRange(CollegePriorities.Select((choice, i) =>
-            new LookupValue { Category = LookupCategories.CollegePriority, Code = choice.Code, Label = choice.Label, SortOrder = i + 1 }));
+            new LookupValue { LookupCategory = lists[LookupCategories.CollegePriority], Code = choice.Code, Label = choice.Label, SortOrder = i + 1 }));
 
         var policies = await db.FieldPolicies.Where(p => p.EntityName == nameof(Student)).ToListAsync(cancellationToken);
         FieldPolicy? Policy(string field) => policies.FirstOrDefault(p => p.FieldName == field);

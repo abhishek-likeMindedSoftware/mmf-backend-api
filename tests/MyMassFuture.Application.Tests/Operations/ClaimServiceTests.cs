@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Application.Services;
 using MyMassFuture.Application.Services.ClaimForms;
 using MyMassFuture.Application.Services.Family;
 using MyMassFuture.Application.Services.Grid;
@@ -8,6 +9,7 @@ using MyMassFuture.Application.Services.Claims;
 using MyMassFuture.Application.Tests.Data;
 using MyMassFuture.Application.Tests.Fakes;
 using MyMassFuture.Core.Entities;
+using MyMassFuture.Core.Models;
 using MyMassFuture.Infrastructure.Repositories;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs;
@@ -41,8 +43,11 @@ public sealed class ClaimServiceTests : IDisposable
         _host.Db.CurrentUser = user;
         ((FakeClock)_host.Db.Clock).UtcNow = now ?? WindowOpen;
         await using var context = _host.Db.NewContext();
-        return await act(ClaimServices.Claims(context, user, _host.Db.Clock, _host.Db.AuditContext));
+        return await act(ClaimServices.Claims(context, user, _host.Db.Clock, _host.Db.AuditContext, _sender));
     }
+
+    /// <summary>The college that receives delivered claims (only colleges with an active channel get one).</summary>
+    private readonly FakeDeliverySender _sender = new();
 
     private ClaimCollegeFormService CollegeForm(TestDbContext context, FakeCurrentUser user) => ClaimServices.CollegeForm(context, user, _host.Db.Clock);
 
@@ -388,6 +393,59 @@ public sealed class ClaimServiceTests : IDisposable
         return submitted.Data!;
     }
 
+    // C6 Deliveries: with an active channel, submit queues the record and sends it at once (no background worker).
+    [Fact]
+    public async Task Submitting_to_a_college_with_a_channel_delivers_the_claim_at_once()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        var institutionId = await InstitutionIdAsync(slugs[0]);
+        await _host.Query(async db =>
+        {
+            db.InstitutionChannels.Add(new InstitutionChannel
+            {
+                InstitutionId = institutionId, ChannelType = ChannelType.RestApi, EndpointUrl = "https://college.example.test/intents", SecretName = "college-key",
+            });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        var claim = await SubmittedClaimAsync(maya, slugs[0]);
+
+        claim.Status.Should().Be(ClaimStatus.Delivered);
+        _sender.Sent.Should().ContainSingle().Which.AttemptNumber.Should().Be(1);
+        var delivery = await _host.Query(db => db.Deliveries.Include(d => d.Attempts).SingleAsync(d => d.Claim.ClaimNumber == claim.ClaimNumber));
+        delivery.Status.Should().Be(DeliveryStatus.Delivered);
+        delivery.Action.Should().Be(DeliveryAction.Claim);
+        delivery.Attempts.Should().ContainSingle(a => a.Succeeded && a.TriggeredBy == "system");
+        using (var payload = System.Text.Json.JsonDocument.Parse(delivery.PayloadJson))
+        {
+            payload.RootElement.GetProperty("payloadVersion").GetString().Should().Be("1.0");
+            payload.RootElement.GetProperty("claimNumber").GetString().Should().Be(claim.ClaimNumber);
+            payload.RootElement.GetProperty("action").GetString().Should().Be("claim");
+        }
+
+        (await _host.Query(db => db.ClaimEvents.CountAsync(e => e.StudentId == maya && e.EventType == ClaimEventType.Delivered))).Should().Be(1);
+        (await _host.Query(db => db.WorkQueueItems.CountAsync(w => w.Type == WorkItemType.DeliveryFailure))).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Submitting_to_a_college_without_a_channel_keeps_the_claim_submitted_and_opens_a_work_item()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+
+        var claim = await SubmittedClaimAsync(maya, slugs[0]);
+
+        claim.Status.Should().Be(ClaimStatus.Submitted);
+        _sender.Sent.Should().BeEmpty();
+        (await _host.Query(db => db.Deliveries.CountAsync())).Should().Be(0);
+        (await _host.Query(db => db.WorkQueueItems.CountAsync(w => w.Type == WorkItemType.DeliveryFailure && w.Priority == Priority.High && w.StudentId == maya)))
+            .Should().Be(1);
+    }
+
     [Fact]
     public async Task A_complete_claim_from_an_adult_submits_and_becomes_final()
     {
@@ -530,14 +588,12 @@ public sealed class ClaimServiceTests : IDisposable
 
     // ---------- the console Claims pages: DHE sees all, a college sees its own (E19 delivery is deferred) ----------
 
-    private async Task<T> Console<T>(FakeCurrentUser user, Func<IConsoleClaimService, Task<T>> act)
+    private async Task<T> Console<T>(FakeCurrentUser user, Func<IConsoleClaimService, Task<T>> act, DateTime? now = null)
     {
         _host.Db.CurrentUser = user;
-        ((FakeClock)_host.Db.Clock).UtcNow = WindowOpen.AddHours(1);
+        ((FakeClock)_host.Db.Clock).UtcNow = now ?? WindowOpen.AddHours(1);
         await using var context = _host.Db.NewContext();
-        var grid = new GridService(new EfGridQueryExecutor(), _host.Db.AuditContext, new UnitOfWork(context), _host.Db.Clock);
-        return await act(new ConsoleClaimService(
-            new ClaimRepository(context), new ProfileRepository(context), new ReferenceRepository(context), grid, new UnitOfWork(context), user, _host.Db.Clock));
+        return await act(ClaimServices.ConsoleClaims(context, user, _host.Db.Clock, _host.Db.AuditContext, _sender));
     }
 
     private static FakeCurrentUser CollegeUser(Guid institutionId)
@@ -655,7 +711,8 @@ public sealed class ClaimServiceTests : IDisposable
         await using var context = _host.Db.NewContext();
         return await act(new GuardianAccessService(
             new GuardianRepository(context), new ClaimRepository(context), new UnitOfWork(context), user, _host.Db.Clock,
-            Options.Create(new AppLinkSettings { PortalUrl = ClaimServices.PortalUrl, ConsoleUrl = "https://console.example.test" })));
+            Options.Create(new AppLinkSettings { PortalUrl = ClaimServices.PortalUrl, ConsoleUrl = "https://console.example.test" }),
+            ClaimServices.Emails(context), new EmailComposer(new ContentRepository(context))));
     }
 
     /// <summary>A guardian with a family session (no account): the same service the controller calls.</summary>
@@ -886,5 +943,79 @@ public sealed class ClaimServiceTests : IDisposable
         (await _host.Query(db => db.ConsentRequests.Select(r => r.Status).SingleAsync())).Should().Be(ConsentRequestStatus.Cancelled);
         (await Anonymously(s => s.OpenAsync(TokenOf(ask.Link!), default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
         (await AsStudent(maya, s => s.AskConsentAsync(claim.ClaimNumber, new AskConsentRequest(invite.Id), default))).ErrorCode.Should().Be("GUARDIAN_NOT_AVAILABLE");
+    }
+
+    // ---------- withdraw on behalf (Student 360, Program Administrator only) ----------
+
+    private const string StaffReason = "The student asked DHE by phone to withdraw the claim.";
+
+    private Task<string> WithdrawReasonCodeAsync() =>
+        _host.Query(db => db.LookupValues
+            .Where(v => v.IsActive && v.LookupCategory.Code == "WithdrawReason")
+            .OrderBy(v => v.SortOrder).Select(v => v.Code).FirstAsync());
+
+    private async Task<Guid> AddChannelAsync(string slug)
+    {
+        var institutionId = await InstitutionIdAsync(slug);
+        await _host.Query(async db =>
+        {
+            db.InstitutionChannels.Add(new InstitutionChannel
+            {
+                InstitutionId = institutionId, ChannelType = ChannelType.RestApi, EndpointUrl = "https://college.example.test/intents", SecretName = "college-key",
+            });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        return institutionId;
+    }
+
+    [Fact]
+    public async Task A_program_administrator_withdraws_a_claim_for_the_student_and_the_college_is_told()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        await AddChannelAsync(slugs[0]);
+        var claim = await SubmittedClaimAsync(maya, slugs[0]);
+        var code = await WithdrawReasonCodeAsync();
+
+        var result = await Console(await _host.ErinAsync(), s => s.WithdrawAsync(claim.ClaimNumber, new WithdrawOnBehalfRequest(code, StaffReason), default));
+
+        result.Success.Should().BeTrue(result.Message);
+        result.Data!.Status.Should().Be(ClaimStatus.Withdrawn);
+        result.Data.WithdrawReason.Should().Be(code);
+        result.Data.Events.Should().Contain(e => e.Actor == ActorType.Staff && e.Summary == "DHE withdrew the claim for the student.");
+        (await _host.Query(db => db.Claims.Where(c => c.ClaimNumber == claim.ClaimNumber).Select(c => c.Offer.Status).SingleAsync())).Should().Be(OfferStatus.Available);
+        (await _host.Query(db => db.Notifications.AnyAsync(n => n.StudentId == maya && n.Title == $"Claim {claim.ClaimNumber} withdrawn"))).Should().BeTrue();
+        (await _host.Query(db => db.Deliveries.CountAsync(d => d.Claim.ClaimNumber == claim.ClaimNumber && d.Action == DeliveryAction.Withdraw))).Should().Be(1);
+        _sender.Sent.Should().HaveCount(2);
+        var audit = await _host.Query(db => db.AuditLogs.SingleAsync(a => a.Action == ConsoleClaimService.AuditWithdraw));
+        audit.Reason.Should().Be(StaffReason);
+
+        // The student can claim again, and the same claim cannot be withdrawn twice.
+        (await As(maya, s => s.StartAsync(new StartClaimRequest(slugs[1]), default))).Success.Should().BeTrue();
+        (await Console(await _host.ErinAsync(), s => s.WithdrawAsync(claim.ClaimNumber, new WithdrawOnBehalfRequest(code, StaffReason), default)))
+            .ErrorCode.Should().Be(ErrorCodes.ClaimNotWithdrawable);
+    }
+
+    [Fact]
+    public async Task Withdraw_on_behalf_refuses_other_roles_a_bad_reason_and_a_passed_deadline()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        var claim = await SubmittedClaimAsync(maya, slugs[0]);
+        var code = await WithdrawReasonCodeAsync();
+        var erin = await _host.ErinAsync();
+        var request = new WithdrawOnBehalfRequest(code, StaffReason);
+
+        (await Console(await _host.LuisAsync(), s => s.WithdrawAsync(claim.ClaimNumber, request, default))).Kind.Should().Be(ServiceResultKind.Forbidden);
+        (await Console(CollegeUser(await InstitutionIdAsync(slugs[0])), s => s.WithdrawAsync(claim.ClaimNumber, request, default)))
+            .Kind.Should().Be(ServiceResultKind.NotFound);
+        (await Console(erin, s => s.WithdrawAsync("DA-0000-000000", request, default))).Kind.Should().Be(ServiceResultKind.NotFound);
+        (await Console(erin, s => s.WithdrawAsync(claim.ClaimNumber, request with { ReasonCode = "NOT_A_REASON" }, default))).Errors.Should().ContainKey("reasonCode");
+        (await Console(erin, s => s.WithdrawAsync(claim.ClaimNumber, request with { Reason = "short" }, default))).ErrorCode.Should().Be(ErrorCodes.ReasonRequired);
+        (await Console(erin, s => s.WithdrawAsync(claim.ClaimNumber, request, default), WindowClosed)).ErrorCode.Should().Be(ErrorCodes.ClaimChangeDeadlinePassed);
+        (await _host.Query(db => db.Claims.Where(c => c.ClaimNumber == claim.ClaimNumber).Select(c => c.Status).SingleAsync())).Should().NotBe(ClaimStatus.Withdrawn);
     }
 }

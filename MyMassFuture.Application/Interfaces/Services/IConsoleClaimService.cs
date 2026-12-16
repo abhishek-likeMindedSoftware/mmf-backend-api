@@ -22,4 +22,10 @@ public interface IConsoleClaimService
 
     /// <summary>The claim's own college confirms it has the claim: the claim becomes Acknowledged and the student's tracker reads "Received by college".</summary>
     Task<ServiceResult<ConsoleClaimDetailDto>> AcknowledgeAsync(string claimNumber, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A Program Administrator withdraws a submitted claim for the student (03-business-rules.md section 4.4): the offer is freed, the student is told,
+    /// the college gets a withdrawal record, and the reason is audited.
+    /// </summary>
+    Task<ServiceResult<ConsoleClaimDetailDto>> WithdrawAsync(string claimNumber, WithdrawOnBehalfRequest request, CancellationToken cancellationToken);
 }

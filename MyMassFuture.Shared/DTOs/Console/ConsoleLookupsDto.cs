@@ -9,7 +9,7 @@ public sealed record ConsoleLookupsDto(
     IReadOnlyList<ChoiceCategoryDto> ChoiceCategories,
     IReadOnlyList<UserRef> AssignableUsers);
 
-/// <summary>A LookupValue category that choice questions take their choices from.</summary>
+/// <summary>An active LookupCategory with its active values; choice questions name it by <paramref name="Code"/>.</summary>
 public sealed record ChoiceCategoryDto(string Code, string Name, IReadOnlyList<ChoiceDto> Choices);
 
 public sealed record ChoiceDto(string Code, string Label);

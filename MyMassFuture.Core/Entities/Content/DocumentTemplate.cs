@@ -15,4 +15,10 @@ public class DocumentTemplate : VersionedContent
 
     /// <summary>The DOCX in <c>IFileStorage</c>.</summary>
     public string StorageKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// JSON array of the distinct <c>[placeholder]</c> names found in the DOCX when it was uploaded (body, headers, footers and
+    /// text boxes), so the list and publish can tell the unknown ones without opening the file again.
+    /// </summary>
+    public string PlaceholdersJson { get; set; } = "[]";
 }

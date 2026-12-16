@@ -1,14 +1,17 @@
+using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Data;
+using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Infrastructure.Seeding;
 
 /// <summary>
 /// Step 2 of the seed (adds the rows; the caller saves): content blocks, acknowledgments, consents, email templates, field policies, identity questions and
-/// task templates (06-seed-data.md "Content to seed"). Everything is Published. Profile templates come in task B7a and the
-/// DOCX document templates in task B9.
+/// task templates (06-seed-data.md "Content to seed"). Everything is Published, except version 1 of <c>claim_next_steps</c>,
+/// which is Retired under its Published version 2 to show a version history (DHE_CONSOLE_PLAN.md section 10.7). Profile
+/// templates and DOCX document templates have their own seeds.
 /// </summary>
 internal static class ContentSeed
 {
@@ -18,15 +21,31 @@ internal static class ContentSeed
     private const string FromAccount = "From your account";
     private const string YouAddedThis = "You added this";
 
+    /// <summary>The Published version of <c>claim_next_steps</c>; version 1 is Retired.</summary>
+    private const int ClaimNextStepsVersion = 2;
+
+    /// <summary>How long before the seed date the Retired version 1 of <c>claim_next_steps</c> was published.</summary>
+    private static readonly TimeSpan EarlierVersionAge = TimeSpan.FromDays(30);
+
     public static void Add(MyMassFutureDbContext db, DateTime publishedAt)
     {
         db.ContentBlocks.AddRange(ContentBlocks().Select(b => Published(b, publishedAt)));
+        db.ContentBlocks.Add(ClaimNextStepsFirstVersion(publishedAt - EarlierVersionAge));
         db.AcknowledgmentTemplates.AddRange(Acknowledgments().Select(a => Published(a, publishedAt)));
         db.ConsentTemplates.AddRange(Consents().Select(c => Published(c, publishedAt)));
         db.EmailTemplates.AddRange(EmailTemplates().Select(e => Published(e, publishedAt)));
         db.FieldPolicies.AddRange(FieldPolicies());
         db.IdentityQuestions.AddRange(IdentityQuestions());
         db.TaskTemplates.AddRange(TaskTemplates());
+    }
+
+    /// <summary>Adds seeded email templates that a database seeded earlier does not have; true when something was added.</summary>
+    public static async Task<bool> AddMissingEmailTemplatesAsync(MyMassFutureDbContext db, DateTime publishedAt, CancellationToken cancellationToken)
+    {
+        var codes = await db.EmailTemplates.IgnoreQueryFilters().Select(e => e.Code).Distinct().ToListAsync(cancellationToken);
+        var missing = EmailTemplates().Where(e => !codes.Contains(e.Code)).Select(e => Published(e, publishedAt)).ToList();
+        db.EmailTemplates.AddRange(missing);
+        return missing.Count > 0;
     }
 
     private static T Published<T>(T content, DateTime publishedAt)
@@ -61,11 +80,7 @@ internal static class ContentSeed
             "You have been admitted to one or more Massachusetts public colleges. Here you can review your offers, compare estimated costs and claim one spot.\n\n"
             + "Start by telling us what matters most to you. It takes about two minutes, and you can change it later.");
 
-        yield return Block(ContentBlockKeys.ClaimNextSteps, "claim", English, "What happens next",
-            "1. We send your claim to {{institution}}.\n"
-            + "2. The college tells us when they receive it. You will see this in your activity.\n"
-            + "3. Watch for a welcome email from {{institution}} with your next steps.\n\n"
-            + "Your checklist shows what to do before classes start.");
+        yield return ClaimNextSteps();
 
         yield return Block(ContentBlockKeys.PlannerDisclaimer, "planner", English, "About these figures",
             "The Cost Planner is for planning only. Every figure is an estimate or a sample figure. Your plan does not change your offer or any aid. "
@@ -94,6 +109,63 @@ internal static class ContentSeed
             ("¿Puedo cambiar de opinión después de reservar?", "Sí. Puedes retirarte o cambiar tu elección antes de la fecha límite de cambios que aparece en tu reserva."),
             ("¿Cómo invito a mi madre, padre o tutor?", "Ve a Acceso familiar, escribe su correo electrónico y elige lo que puede ver. Recibirá un correo con un enlace."),
             ("Hay información incorrecta en mi perfil. ¿Cómo la corrijo?", "Abre Mi perfil. Junto a la información de tu escuela, selecciona Solicitar una corrección y dinos qué está mal.")));
+    }
+
+    /// <summary>The current text of <c>claim_next_steps</c>, version 2.</summary>
+    private static ContentBlock ClaimNextSteps()
+    {
+        var block = Block(ContentBlockKeys.ClaimNextSteps, ClaimPage, English, "What happens next",
+            "1. We send your claim to {{institution}}.\n"
+            + "2. The college tells us when they receive it. You will see this in your activity.\n"
+            + "3. Watch for a welcome email from {{institution}} with your next steps.\n\n"
+            + "Your checklist shows what to do before classes start.");
+        block.Version = ClaimNextStepsVersion;
+        return block;
+    }
+
+    /// <summary>The earlier text of <c>claim_next_steps</c>: version 1, Retired when version 2 was published.</summary>
+    private static ContentBlock ClaimNextStepsFirstVersion(DateTime publishedAt)
+    {
+        var block = Block(ContentBlockKeys.ClaimNextSteps, ClaimPage, English, FirstVersionTitle, FirstVersionBody);
+        block.Version = 1;
+        block.Status = PublishStatus.Retired;
+        block.PublishedAt = publishedAt;
+        return block;
+    }
+
+    private const string ClaimPage = "claim";
+
+    private const string FirstVersionTitle = "Next steps";
+
+    private const string FirstVersionBody =
+        "We send your claim to {{institution}}. Watch for an email from the college with your next steps.";
+
+    /// <summary>
+    /// Brings a database seeded before <c>claim_next_steps</c> had a history up to date: when its only version is a Published
+    /// version 1, that row becomes the Retired version 1 (earlier text) and the current text is added as the Published version 2.
+    /// Any other state (an edit by staff, or the repair already done) is left alone. Returns true when it changed something.
+    /// </summary>
+    public static async Task<bool> RepairClaimNextStepsHistoryAsync(
+        MyMassFutureDbContext db, Func<CancellationToken, Task<int>> save, DateTime now, CancellationToken cancellationToken)
+    {
+        var versions = await db.ContentBlocks
+            .Where(b => b.Key == ContentBlockKeys.ClaimNextSteps && b.Language == English)
+            .ToListAsync(cancellationToken);
+        if (versions is not [{ Version: 1, Status: PublishStatus.Published } first])
+        {
+            return false;
+        }
+
+        // The filtered unique index allows one Published version per key and language, so version 1 is retired first.
+        first.Status = PublishStatus.Retired;
+        first.Title = FirstVersionTitle;
+        first.BodyMarkdown = FirstVersionBody;
+        await save(cancellationToken);
+
+        var current = ClaimNextSteps();
+        db.ContentBlocks.Add(Published(current, now));
+        await save(cancellationToken);
+        return true;
     }
 
     private static ContentBlock Block(string key, string page, string language, string title, string body) =>
@@ -135,10 +207,19 @@ internal static class ContentSeed
             "<p>Hi {{preferred_name}},</p>"
             + "<p>You have college offers waiting. Claim your spot by {{deadline}}.</p>"
             + "<p><a href=\"{{portal_link}}\">Review your offers</a></p>"),
+        Email(EmailTemplateCodes.LinkInvitation, "Your college offers are waiting in MyMassFuture",
+            "<p>Hi {{preferred_name}},</p>"
+            + "<p>The Massachusetts Department of Higher Education has a MyMassFuture record for you. Open your link to set a password and see it.</p>"
+            + "<p><a href=\"{{portal_link}}\">Link your profile</a></p>"
+            + "<p>The link works once and expires. If this is not you, ignore this email.</p>"),
         Email(EmailTemplateCodes.GuardianInvite, "{{preferred_name}} invited you to MyMassFuture",
             "<p>Hello,</p>"
             + "<p>{{preferred_name}} invited you to follow their college offers in MyMassFuture.</p>"
             + "<p><a href=\"{{portal_link}}\">Accept the invitation</a></p>"),
+        Email(EmailTemplateCodes.GuardianConsent, "{{preferred_name}} needs your consent",
+            "<p>Hello,</p>"
+            + "<p>{{preferred_name}} is claiming a spot at {{institution}} and needs your consent as their parent or guardian.</p>"
+            + "<p><a href=\"{{portal_link}}\">Review and give consent</a></p>"),
         Email(EmailTemplateCodes.DocumentReturned, "A document needs your attention",
             "<p>Hi {{preferred_name}},</p>"
             + "<p>A document you uploaded needs a change. Open your checklist to see what to do.</p>"
@@ -232,12 +313,12 @@ internal static class ContentSeed
 
     private static IEnumerable<IdentityQuestion> IdentityQuestions() =>
     [
-        new() { Code = IdentityQuestionCodes.HighSchool, Prompt = "Which high school do you attend?", SourceField = "HighSchool", IsSchoolHistory = true, DistractorRule = "SameDistrictHighSchools" },
-        new() { Code = IdentityQuestionCodes.MiddleSchool, Prompt = "Which middle school did you attend?", SourceField = "MiddleSchoolName", IsSchoolHistory = true, DistractorRule = "NearbyMiddleSchools" },
-        new() { Code = IdentityQuestionCodes.GraduationYear, Prompt = "What year do you finish high school?", SourceField = "GraduationYear", IsSchoolHistory = true, DistractorRule = "AdjacentYears" },
-        new() { Code = IdentityQuestionCodes.Street, Prompt = "Which street do you live on?", SourceField = "AddressLine1", IsSchoolHistory = false, DistractorRule = "SameCityStreets" },
-        new() { Code = IdentityQuestionCodes.City, Prompt = "Which city or town do you live in?", SourceField = "City", IsSchoolHistory = false, DistractorRule = "NearbyCities" },
-        new() { Code = IdentityQuestionCodes.PhoneLast4, Prompt = "What are the last four digits of your mobile phone number?", SourceField = "MobilePhone", IsSchoolHistory = false, DistractorRule = "RandomDigits" },
+        new() { Code = IdentityQuestionCodes.HighSchool, Prompt = "Which high school do you attend?", SourceField = IdentityQuestionSources.HighSchool, IsSchoolHistory = true, DistractorRule = IdentityQuestionSources.SameDistrictHighSchools },
+        new() { Code = IdentityQuestionCodes.MiddleSchool, Prompt = "Which middle school did you attend?", SourceField = IdentityQuestionSources.MiddleSchoolName, IsSchoolHistory = true, DistractorRule = IdentityQuestionSources.NearbyMiddleSchools },
+        new() { Code = IdentityQuestionCodes.GraduationYear, Prompt = "What year do you finish high school?", SourceField = IdentityQuestionSources.GraduationYear, IsSchoolHistory = true, DistractorRule = IdentityQuestionSources.AdjacentYears },
+        new() { Code = IdentityQuestionCodes.Street, Prompt = "Which street do you live on?", SourceField = IdentityQuestionSources.AddressLine1, IsSchoolHistory = false, DistractorRule = IdentityQuestionSources.SameCityStreets },
+        new() { Code = IdentityQuestionCodes.City, Prompt = "Which city or town do you live in?", SourceField = IdentityQuestionSources.City, IsSchoolHistory = false, DistractorRule = IdentityQuestionSources.NearbyCities },
+        new() { Code = IdentityQuestionCodes.PhoneLast4, Prompt = "What are the last four digits of your mobile phone number?", SourceField = IdentityQuestionSources.MobilePhone, IsSchoolHistory = false, DistractorRule = IdentityQuestionSources.RandomDigits },
     ];
 
     // ---------------------------------------------------------------- Task templates (03-business-rules.md section 7)

@@ -7,6 +7,7 @@ using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Infrastructure.Seeding;
 using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs.DataSources;
 using MyMassFuture.Shared.DTOs.Grid;
 using MyMassFuture.Shared.DTOs.OfferFiles;
 using MyMassFuture.Shared.Enums;
@@ -196,6 +197,85 @@ public sealed class OfferFileServiceTests : IDisposable
 
         (await _host.OfferFiles(readOnly, s => s.GetFilesAsync(new GridQuery(), default))).Kind.Should().Be(ServiceResultKind.Forbidden);
         (await _host.OfferFiles(readOnly, async s => await s.PublishAsync(await _host.OfferFileIdAsync(2), default))).Kind.Should().Be(ServiceResultKind.Forbidden);
+    }
+
+    [Fact]
+    public async Task Each_validation_is_a_run_of_the_offer_file_source()
+    {
+        await _host.SeedAsync();
+        var luis = await _host.LuisAsync();
+        var sourceId = await _host.Query(db => db.DataSources.Where(d => d.Name == DataSourceSeed.OfferFileName).Select(d => d.Id).SingleAsync());
+        var runsBefore = await _host.Query(db => db.DataSourceRuns.CountAsync(r => r.DataSourceId == sourceId));
+        var uploaded = await Upload(luis, "FA2027_v3.csv", string.Join("\n", Header, Row("1023456789", "UML"), Row("1099999999", "SSU"), Row("1023456789", "UML")));
+
+        await _host.OfferFiles(luis, s => s.ValidateAsync(uploaded.Data!.Id, default));
+
+        var runs = await _host.Query(db => db.DataSourceRuns.Where(r => r.DataSourceId == sourceId).OrderByDescending(r => r.StartedAt).ToListAsync());
+        runs.Should().HaveCount(runsBefore + 1);
+        runs[0].Should().BeEquivalentTo(new
+        {
+            RecordsRead = 3, RecordsLoaded = 1, RecordsFailed = 2, Status = RunStatus.Partial, TriggeredByUserName = luis.UserName,
+            Message = OfferFileService.RunSummary("FA2027_v3.csv", 3, 1, 1, 1),
+        });
+        runs[0].EndedAt.Should().NotBeNull();
+        var source = await _host.Query(db => db.DataSources.SingleAsync(d => d.Id == sourceId));
+        source.LastRunStatus.Should().Be(RunStatus.Partial);
+        source.LastRunAt.Should().Be(runs[0].StartedAt);
+    }
+
+    [Fact]
+    public async Task Uploads_read_the_headings_transforms_and_required_fields_of_the_saved_mappings()
+    {
+        await _host.SeedAsync();
+        var luis = await _host.LuisAsync();
+        var sourceId = await _host.Query(db => db.DataSources.Where(d => d.Name == DataSourceSeed.OfferFileName).Select(d => d.Id).SingleAsync());
+        var mappings = (await _host.DataSources(await _host.ErinAsync(), new FakeDeliverySender(), s => s.GetAsync(sourceId, default))).Data!.Mappings
+            .Select(m => m.SourceField switch
+            {
+                OfferFileLayout.Sasid => m with { SourceField = "student_id", Transform = FieldTransform.Digits },
+                OfferFileLayout.InstitutionCode => m with { Transform = FieldTransform.Upper },
+                OfferFileLayout.ProgramCode => m with { IsRequired = true },
+                _ => m,
+            })
+            .ToList();
+        var saved = await _host.DataSources(await _host.ErinAsync(), new FakeDeliverySender(),
+            s => s.UpdateMappingsAsync(sourceId, new UpdateMappingsRequest(mappings, "The colleges send student_id from this term."), default));
+        saved.Success.Should().BeTrue(saved.Message);
+
+        var oldHeader = await Upload(luis, "old.csv", Header + "\n" + Row("1023456789", "UML"));
+        var renamed = Header.Replace("sasid,", "student_id,", StringComparison.Ordinal);
+        var uploaded = await Upload(luis, "renamed.csv", renamed + "\n" + Row("10234-56789", "uml"));
+
+        oldHeader.ErrorCode.Should().Be(OfferFileErrorCodes.HeaderMismatch);
+        oldHeader.Message.Should().Contain("student_id");
+        uploaded.Success.Should().BeTrue(uploaded.Message);
+        var record = await RecordAsync(uploaded.Data!.Id, 1);
+        record.Sasid.Should().Be("1023456789", "the Digits transform drops the dash");
+        record.InstitutionCode.Should().Be("UML", "the Upper transform");
+
+        await _host.OfferFiles(luis, s => s.ValidateAsync(uploaded.Data.Id, default));
+        (await RecordAsync(uploaded.Data.Id, 1)).ErrorMessages.Should().Contain("Program code is missing");
+    }
+
+    [Fact]
+    public async Task The_offer_file_source_mappings_must_fill_the_layout()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var sourceId = await _host.Query(db => db.DataSources.Where(d => d.Name == DataSourceSeed.OfferFileName).Select(d => d.Id).SingleAsync());
+        var mappings = (await _host.DataSources(erin, new FakeDeliverySender(), s => s.GetAsync(sourceId, default))).Data!.Mappings;
+        const string Reason = "Trying a new layout from the colleges.";
+
+        var unknown = await _host.DataSources(erin, new FakeDeliverySender(), s => s.UpdateMappingsAsync(sourceId,
+            new UpdateMappingsRequest([mappings[0] with { TargetEntity = "Student", TargetField = "Nickname" }, .. mappings.Skip(1)], Reason), default));
+        var twice = await _host.DataSources(erin, new FakeDeliverySender(), s => s.UpdateMappingsAsync(sourceId,
+            new UpdateMappingsRequest([.. mappings, new FieldMappingDto(null, "student", "Offer", "StudentId", FieldTransform.None, false, 99)], Reason), default));
+        var missing = await _host.DataSources(erin, new FakeDeliverySender(), s => s.UpdateMappingsAsync(sourceId,
+            new UpdateMappingsRequest(mappings.Where(m => m.SourceField != OfferFileLayout.Tuition).ToList(), Reason), default));
+
+        unknown.Errors!.Should().ContainKey("mappings[0].targetField");
+        twice.Errors!.Should().ContainKey($"mappings[{mappings.Count}].targetField");
+        missing.Errors!["mappings"].Single().Should().Contain("OfferCost Tuition");
     }
 
     private const string Header =

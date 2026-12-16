@@ -7,7 +7,7 @@ namespace MyMassFuture.Infrastructure.Seeding;
 
 /// <summary>
 /// Step 1 of the seed (adds the rows; the caller saves): institutions, the term and high schools from <c>Documents/seed</c>, then interest areas, programs,
-/// lookups and the program settings row (06-seed-data.md, STUDENT_GUARDIAN_PORTAL_PLAN.md section 10.5 and 10.6).
+/// the lookup lists (every list, also the profile choice lists whose values step 4 adds), lookups and the program settings row (06-seed-data.md, STUDENT_GUARDIAN_PORTAL_PLAN.md section 10.5 and 10.6).
 /// </summary>
 internal static class ReferenceDataSeed
 {
@@ -134,7 +134,7 @@ internal static class ReferenceDataSeed
         db.HighSchools.AddRange(highSchools);
         db.InterestAreas.AddRange(interestAreas.Values);
         db.Programs.AddRange(institutions.SelectMany(i => ProgramsFor(i, interestAreas, random)));
-        db.LookupValues.AddRange(LookupRows());
+        db.LookupValues.AddRange(LookupRows(LookupCategorySeed.Add(db)));
         db.ProgramSettings.Add(ProgramSettings());
 
         return new ReferenceData(institutions, highSchools, interestAreas);
@@ -162,19 +162,19 @@ internal static class ReferenceDataSeed
         });
     }
 
-    private static IEnumerable<LookupValue> LookupRows()
+    private static IEnumerable<LookupValue> LookupRows(IReadOnlyDictionary<string, LookupCategory> lists)
     {
         foreach (var (category, values) in Lookups)
         {
             for (var i = 0; i < values.Length; i++)
             {
-                yield return new LookupValue { Category = category, Code = values[i], Label = LookupLabels[values[i]], SortOrder = i + 1 };
+                yield return new LookupValue { LookupCategory = lists[category], Code = values[i], Label = LookupLabels[values[i]], SortOrder = i + 1 };
             }
         }
 
         for (var i = 0; i < Languages.Length; i++)
         {
-            yield return new LookupValue { Category = LookupCategories.Language, Code = Languages[i].Code, Label = Languages[i].Label, SortOrder = i + 1 };
+            yield return new LookupValue { LookupCategory = lists[LookupCategories.Language], Code = Languages[i].Code, Label = Languages[i].Label, SortOrder = i + 1 };
         }
     }
 

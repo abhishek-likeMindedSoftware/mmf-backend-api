@@ -1,14 +1,16 @@
 using System.Linq.Expressions;
-using MyMassFuture.Application.Common;
+using System.Text.RegularExpressions;
+using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Services.Grid;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
+using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs.Reference;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Application.Services.Reference;
 
-// The seven Reference Data sets (DHE_CONSOLE_PLAN.md section 8.3). There is no delete: rows are deactivated.
+// The eight Reference Data sets (DHE_CONSOLE_PLAN.md section 8.3). There is no delete: rows are deactivated.
 
 /// <summary>Claims that still hold a spot (the statuses the active-claim index covers).</summary>
 internal static class ActiveClaims
@@ -17,7 +19,7 @@ internal static class ActiveClaims
         c.Status == ClaimStatus.Draft || c.Status == ClaimStatus.Submitted || c.Status == ClaimStatus.Delivered || c.Status == ClaimStatus.Acknowledged;
 }
 
-internal sealed class InstitutionSet : ReferenceSet<Institution, InstitutionDto>
+internal sealed partial class InstitutionSet : ReferenceSet<Institution, InstitutionDto>
 {
     public override string Key => "institutions";
 
@@ -35,7 +37,7 @@ internal sealed class InstitutionSet : ReferenceSet<Institution, InstitutionDto>
             .Search(i => i.Code, i => i.Name, i => i.ShortName, i => i.City)
             .SortBy("name");
 
-    protected override Expression<Func<Institution, InstitutionDto>> Projection => i => new InstitutionDto
+    protected override Expression<Func<Institution, InstitutionDto>> Projection(IReferenceDataRepository data) => i => new InstitutionDto
     {
         Id = i.Id,
         Code = i.Code,
@@ -44,7 +46,11 @@ internal sealed class InstitutionSet : ReferenceSet<Institution, InstitutionDto>
         Slug = i.Slug,
         Segment = i.Segment,
         Region = i.Region,
+        AddressLine1 = i.AddressLine1,
+        AddressLine2 = i.AddressLine2,
         City = i.City,
+        State = i.State,
+        PostalCode = i.PostalCode,
         Latitude = i.Latitude,
         Longitude = i.Longitude,
         HousingAvailable = i.HousingAvailable,
@@ -78,6 +84,35 @@ internal sealed class InstitutionSet : ReferenceSet<Institution, InstitutionDto>
             return Duplicate("Another college already uses that web address name.");
         }
 
+        var addressLine1 = Clean(item.AddressLine1);
+        var state = Clean(item.State)?.ToUpperInvariant();
+        var postalCode = Clean(item.PostalCode);
+        if (addressLine1 is null)
+        {
+            return Field("addressLine1", "Enter the street address.");
+        }
+
+        if (state is null || !UsStates.All.Contains(state))
+        {
+            return Field("state", ReferenceFieldRules.StateMessage);
+        }
+
+        if (postalCode is null || !PostalCodeFormat().IsMatch(postalCode))
+        {
+            return Field("postalCode", ReferenceFieldRules.PostalCodeMessage);
+        }
+
+        // decimal(9,6) would round extra places away on save; refuse them so the stored position is the one entered.
+        if (decimal.Round(item.Latitude, ReferenceFieldRules.CoordinateDecimals) != item.Latitude)
+        {
+            return Field("latitude", ReferenceFieldRules.CoordinateMessage);
+        }
+
+        if (decimal.Round(item.Longitude, ReferenceFieldRules.CoordinateDecimals) != item.Longitude)
+        {
+            return Field("longitude", ReferenceFieldRules.CoordinateMessage);
+        }
+
         if (!isNew && entity.IsActive && !item.IsActive &&
             await context.Query.CountAsync(context.Data.Query<Claim>().Where(ActiveClaims.Only).Where(c => c.InstitutionId == entity.Id), cancellationToken) > 0)
         {
@@ -90,7 +125,11 @@ internal sealed class InstitutionSet : ReferenceSet<Institution, InstitutionDto>
         entity.Slug = slug;
         entity.Segment = item.Segment;
         entity.Region = item.Region;
+        entity.AddressLine1 = addressLine1;
+        entity.AddressLine2 = Clean(item.AddressLine2);
         entity.City = item.City.Trim();
+        entity.State = state;
+        entity.PostalCode = postalCode;
         entity.Latitude = item.Latitude;
         entity.Longitude = item.Longitude;
         entity.HousingAvailable = item.HousingAvailable;
@@ -104,6 +143,9 @@ internal sealed class InstitutionSet : ReferenceSet<Institution, InstitutionDto>
         entity.UndergraduateEnrollment = item.UndergraduateEnrollment;
         return null;
     }
+
+    [GeneratedRegex(ReferenceFieldRules.PostalCodePattern, RegexOptions.CultureInvariant)]
+    private static partial Regex PostalCodeFormat();
 }
 
 internal sealed class ProgramSet : ReferenceSet<Program, ProgramRefDto>
@@ -123,7 +165,7 @@ internal sealed class ProgramSet : ReferenceSet<Program, ProgramRefDto>
             .SortBy("institutionCode")
             .SortBy("name");
 
-    protected override Expression<Func<Program, ProgramRefDto>> Projection => p => new ProgramRefDto
+    protected override Expression<Func<Program, ProgramRefDto>> Projection(IReferenceDataRepository data) => p => new ProgramRefDto
     {
         Id = p.Id,
         InstitutionCode = p.Institution.Code,
@@ -196,7 +238,7 @@ internal sealed class TermSet : ReferenceSet<Term, TermDetailDto>
             .Search(t => t.Code, t => t.Name)
             .SortBy("startDate", descending: true);
 
-    protected override Expression<Func<Term, TermDetailDto>> Projection => t => new TermDetailDto
+    protected override Expression<Func<Term, TermDetailDto>> Projection(IReferenceDataRepository data) => t => new TermDetailDto
     {
         Id = t.Id,
         Code = t.Code,
@@ -276,7 +318,7 @@ internal sealed class HighSchoolSet : ReferenceSet<HighSchool, HighSchoolDto>
             .Search(h => h.DeseOrgCode, h => h.Name, h => h.District, h => h.City)
             .SortBy("name");
 
-    protected override Expression<Func<HighSchool, HighSchoolDto>> Projection => h => new HighSchoolDto
+    protected override Expression<Func<HighSchool, HighSchoolDto>> Projection(IReferenceDataRepository data) => h => new HighSchoolDto
     {
         Id = h.Id,
         DeseOrgCode = h.DeseOrgCode,
@@ -322,7 +364,7 @@ internal sealed class InterestAreaSet : ReferenceSet<InterestArea, InterestAreaD
             .SortBy("sortOrder")
             .SortBy("name");
 
-    protected override Expression<Func<InterestArea, InterestAreaDto>> Projection => a => new InterestAreaDto
+    protected override Expression<Func<InterestArea, InterestAreaDto>> Projection(IReferenceDataRepository data) => a => new InterestAreaDto
     {
         Id = a.Id,
         Code = a.Code,
@@ -351,25 +393,123 @@ internal sealed class InterestAreaSet : ReferenceSet<InterestArea, InterestAreaD
     }
 }
 
+internal sealed partial class LookupCategorySet : ReferenceSet<LookupCategory, LookupCategoryDto>
+{
+    private const int CodeMaxLength = 40;
+
+    public override string Key => "lookup-categories";
+
+    public override GridDefinition<LookupCategoryDto, LookupCategoryDto> Grid { get; } =
+        new GridDefinition<LookupCategoryDto, LookupCategoryDto>("lookup-categories", c => c.Id, c => c)
+            .Field("code", "Code", c => c.Code)
+            .Field("name", "Name", c => c.Name)
+            .Field("description", "Description", c => c.Description)
+            .Field("valueCount", "Values", c => c.ValueCount)
+            .Field("questionCount", "Questions", c => c.QuestionCount)
+            .Field("isSystem", "System", c => c.IsSystem)
+            .Field("isActive", "Active", c => c.IsActive)
+            .Field("sortOrder", "Order", c => c.SortOrder)
+            .Search(c => c.Code, c => c.Name, c => c.Description)
+            .SortBy("sortOrder")
+            .SortBy("name");
+
+    protected override Expression<Func<LookupCategory, LookupCategoryDto>> Projection(IReferenceDataRepository data)
+    {
+        // Correlated counts in the same SQL statement; LookupValues is indexed on (LookupCategoryId, Code) and the question
+        // bank is small.
+        var questions = data.Query<ProfileQuestion>();
+        return c => new LookupCategoryDto
+        {
+            Id = c.Id,
+            Code = c.Code,
+            Name = c.Name,
+            Description = c.Description,
+            IsSystem = c.IsSystem,
+            SortOrder = c.SortOrder,
+            IsActive = c.IsActive,
+            ValueCount = c.Values.Count(v => v.IsActive),
+            QuestionCount = questions.Count(q => q.ChoiceCategory == c.Code && q.IsActive),
+        };
+    }
+
+    protected override async Task<ServiceResult?> ApplyAsync(
+        LookupCategory entity, LookupCategoryDto item, bool isNew, ReferenceSaveContext context, CancellationToken cancellationToken)
+    {
+        var code = item.Code.Trim();
+        if (!isNew && code != entity.Code)
+        {
+            return Field("code", "The code cannot change once the list is created, because values and questions keep it. Add a new list instead.");
+        }
+
+        if (isNew && (code.Length > CodeMaxLength || !CodeFormat().IsMatch(code)))
+        {
+            return Field("code", ReferenceFieldRules.LookupCategoryCodeMessage);
+        }
+
+        var name = item.Name.Trim();
+        if (name.Length == 0)
+        {
+            return Field("name", "Enter the name.");
+        }
+
+        if (isNew && await TakenAsync(context, entity.Id, c => c.Code == code, cancellationToken))
+        {
+            return Duplicate("Another list already uses that code.");
+        }
+
+        if (!isNew && entity.IsActive && !item.IsActive)
+        {
+            if (entity.IsSystem)
+            {
+                return InUse("The program depends on this list, so it stays active.");
+            }
+
+            var listCode = entity.Code;
+            if (await context.Query.CountAsync(
+                    context.Data.Query<ProfileQuestion>().Where(q => q.IsActive && q.ChoiceCategory == listCode), cancellationToken) > 0)
+            {
+                return InUse("Active profile questions take their choices from this list. Deactivate those questions or give them another list first.");
+            }
+        }
+
+        // IsSystem is set by the seed only: a list added here is never a system list, and an edit keeps the flag.
+        entity.Code = code;
+        entity.Name = name;
+        entity.Description = Clean(item.Description);
+        entity.SortOrder = item.SortOrder;
+        entity.IsActive = item.IsActive;
+        return null;
+    }
+
+    [GeneratedRegex(ReferenceFieldRules.LookupCategoryCodePattern, RegexOptions.CultureInvariant)]
+    private static partial Regex CodeFormat();
+}
+
 internal sealed class LookupValueSet : ReferenceSet<LookupValue, LookupValueDto>
 {
     public override string Key => "lookups";
 
+    // "lookupCategoryId" filters by the list's id; the console's List column uses "categoryName", whose values menu shows
+    // the names, and "category" (the code) serves links such as View values.
     public override GridDefinition<LookupValueDto, LookupValueDto> Grid { get; } =
         new GridDefinition<LookupValueDto, LookupValueDto>("lookups", v => v.Id, v => v)
-            .Field("category", "List", v => v.Category)
+            .Field("categoryName", "List", v => v.CategoryName)
+            .Field("category", "List code", v => v.Category)
+            .Field("lookupCategoryId", "List id", v => v.LookupCategoryId, GridFieldUse.Filter)
             .Field("code", "Code", v => v.Code)
             .Field("label", "Label", v => v.Label)
             .Field("sortOrder", "Order", v => v.SortOrder)
             .Field("isActive", "Active", v => v.IsActive)
-            .Search(v => v.Category, v => v.Code, v => v.Label)
+            .Search(v => v.CategoryName, v => v.Category, v => v.Code, v => v.Label)
             .SortBy("category")
             .SortBy("sortOrder");
 
-    protected override Expression<Func<LookupValue, LookupValueDto>> Projection => v => new LookupValueDto
+    protected override Expression<Func<LookupValue, LookupValueDto>> Projection(IReferenceDataRepository data) => v => new LookupValueDto
     {
         Id = v.Id,
-        Category = v.Category,
+        LookupCategoryId = v.LookupCategoryId,
+        Category = v.LookupCategory.Code,
+        CategoryName = v.LookupCategory.Name,
         Code = v.Code,
         Label = v.Label,
         SortOrder = v.SortOrder,
@@ -379,24 +519,41 @@ internal sealed class LookupValueSet : ReferenceSet<LookupValue, LookupValueDto>
     protected override async Task<ServiceResult?> ApplyAsync(
         LookupValue entity, LookupValueDto item, bool isNew, ReferenceSaveContext context, CancellationToken cancellationToken)
     {
-        var category = item.Category.Trim();
+        var categoryId = item.LookupCategoryId;
         var code = item.Code.Trim();
-        if (!LookupCategories.IsKnown(category))
+        if (!isNew && categoryId != entity.LookupCategoryId)
         {
-            return Field("category", "Choose a list from the list of lists.");
+            return Field("lookupCategoryId", "The list cannot change once the value is created, because answers keep the code. Add a new value instead.");
         }
 
-        if (!isNew && (category != entity.Category || code != entity.Code))
+        if (!isNew && code != entity.Code)
         {
-            return Field("code", "The list and code cannot change once the value is created, because answers keep the code. Add a new value instead.");
+            return Field("code", "The code cannot change once the value is created, because answers keep it. Add a new value instead.");
         }
 
-        if (isNew && await TakenAsync(context, entity.Id, v => v.Category == category && v.Code == code, cancellationToken))
+        // One read: the list's code (for the question check below) when it exists and is active.
+        var list = (await context.Query.ToListAsync(
+                context.Data.Query<LookupCategory>().Where(c => c.Id == categoryId && c.IsActive).Select(c => c.Code).Take(1), cancellationToken))
+            .FirstOrDefault();
+        if (list is null)
+        {
+            return Field("lookupCategoryId", "Choose an active list from Lookup Categories.");
+        }
+
+        if (isNew && await TakenAsync(context, entity.Id, v => v.LookupCategoryId == categoryId && v.Code == code, cancellationToken))
         {
             return Duplicate("This list already has a value with that code.");
         }
 
-        entity.Category = category;
+        // 02-data-model.md section 1: a list an active profile question uses keeps at least one active value.
+        if (!isNew && entity.IsActive && !item.IsActive &&
+            await context.Query.CountAsync(context.Data.Query<ProfileQuestion>().Where(q => q.IsActive && q.ChoiceCategory == list), cancellationToken) > 0 &&
+            !await TakenAsync(context, entity.Id, v => v.LookupCategoryId == categoryId && v.IsActive, cancellationToken))
+        {
+            return InUse("Active profile questions take their choices from this list, so it keeps at least one active value. Add or turn on another value first.");
+        }
+
+        entity.LookupCategoryId = categoryId;
         entity.Code = code;
         entity.Label = item.Label.Trim();
         entity.SortOrder = item.SortOrder;
@@ -423,7 +580,7 @@ internal sealed class ChannelSet : ReferenceSet<InstitutionChannel, ChannelDto>
             .Search(c => c.InstitutionCode, c => c.EndpointUrl, c => c.SecretName)
             .SortBy("institutionCode");
 
-    protected override Expression<Func<InstitutionChannel, ChannelDto>> Projection => c => new ChannelDto
+    protected override Expression<Func<InstitutionChannel, ChannelDto>> Projection(IReferenceDataRepository data) => c => new ChannelDto
     {
         Id = c.Id,
         InstitutionCode = c.Institution.Code,

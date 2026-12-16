@@ -39,6 +39,17 @@ internal sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
     }
 }
 
+internal sealed class StudentInvitationConfiguration : IEntityTypeConfiguration<StudentInvitation>
+{
+    public void Configure(EntityTypeBuilder<StudentInvitation> builder)
+    {
+        builder.Property(e => e.Email).HasMaxLength(150);
+        builder.Property(e => e.TokenHash).HasMaxLength(100);
+        builder.HasOne(e => e.Student).WithMany().HasForeignKey(e => e.StudentId);
+        builder.HasIndex(e => e.TokenHash).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
 internal sealed class FieldPolicyConfiguration : IEntityTypeConfiguration<FieldPolicy>
 {
     public void Configure(EntityTypeBuilder<FieldPolicy> builder)
@@ -63,6 +74,9 @@ internal sealed class ProfileChangeRequestConfiguration : IEntityTypeConfigurati
         builder.Property(e => e.Reason).HasMaxLength(500);
         builder.Property(e => e.ReviewedByUserName).HasMaxLength(100);
         builder.Property(e => e.ResolutionNote).HasMaxLength(500);
+
+        // The Profile corrections grid opens on the open requests, oldest first.
+        builder.HasIndex(e => new { e.Status, e.CreatedAt });
 
         builder.HasOne(e => e.Student).WithMany().HasForeignKey(e => e.StudentId);
         builder.HasOne(e => e.SupportingDocument).WithMany().HasForeignKey(e => e.SupportingDocumentId);

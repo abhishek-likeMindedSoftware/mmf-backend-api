@@ -1,8 +1,8 @@
 namespace MyMassFuture.Application.Interfaces.Services;
 
 /// <summary>
-/// Where uploaded originals are kept (offer files now, documents later): a local folder in Development and Demo, Azure
-/// Blob Storage in production. Entities hold the returned key, never a path.
+/// Where files are kept (student uploads, offer files, document templates): an Azure Blob container when configured,
+/// else a local folder. Entities hold the returned key, never a path or URL.
 /// </summary>
 public interface IFileStorage
 {
@@ -12,4 +12,13 @@ public interface IFileStorage
     /// <summary>Opens a stored file for reading; the caller disposes the stream.</summary>
     /// <exception cref="FileNotFoundException">No file has that key.</exception>
     Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A short-lived, read-only SAS URL the browser opens directly: PDFs and images show in the browser, other files
+    /// download as <paramref name="fileName"/>. Null when the storage has no URLs (the local folder), so the caller streams
+    /// the file instead. Check who is asking before calling: whoever holds the URL can read the file until it expires.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">No file has that key.</exception>
+    Task<Uri?> CreateReadUrlAsync(string key, string fileName, string contentType, CancellationToken cancellationToken) =>
+        Task.FromResult<Uri?>(null);
 }

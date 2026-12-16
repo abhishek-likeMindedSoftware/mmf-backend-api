@@ -32,7 +32,8 @@ public sealed class StudentRecordServiceTests : IDisposable
         analyst.LinkStatus.Should().BeOneOf(LinkStatus.LinkedByVerification, LinkStatus.LinkedByDhe);
         analyst.Counts.Offers.Should().Be(5);
         analyst.Actions.Should().Contain(a => a.Action == StudentRecordService.ActionUnlink && !a.Allowed);
-        readOnly.Actions.Should().OnlyContain(a => !a.Allowed);
+        readOnly.Actions.Where(a => a.Action != StudentRecordService.ActionViewAsStudent).Should().OnlyContain(a => !a.Allowed);
+        readOnly.Actions.Should().Contain(a => a.Action == StudentRecordService.ActionViewAsStudent && a.Allowed);
         (await _host.Records(await _host.LuisAsync(), s => s.GetAsync(Guid.NewGuid(), default))).Kind.Should().Be(ServiceResultKind.NotFound);
     }
 

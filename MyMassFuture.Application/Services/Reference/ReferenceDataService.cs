@@ -24,8 +24,12 @@ public sealed class ReferenceDataService : IReferenceDataService
         [typeof(TermDetailDto)] = new TermSet(),
         [typeof(HighSchoolDto)] = new HighSchoolSet(),
         [typeof(InterestAreaDto)] = new InterestAreaSet(),
+        [typeof(LookupCategoryDto)] = new LookupCategorySet(),
         [typeof(LookupValueDto)] = new LookupValueSet(),
         [typeof(ChannelDto)] = new ChannelSet(),
+        [typeof(FieldPolicyDto)] = new FieldPolicySet(),
+        [typeof(IdentityQuestionRuleDto)] = new IdentityQuestionSet(),
+        [typeof(TaskTemplateDto)] = new TaskTemplateSet(),
     };
 
     private readonly IReferenceDataRepository _data;
@@ -55,7 +59,7 @@ public sealed class ReferenceDataService : IReferenceDataService
         where TDto : class
     {
         var set = SetFor<TDto>();
-        return CanRead()
+        return CanRead(set)
             ? _grid.PageAsync(set.Grid, set.Rows(_data), query, cancellationToken)
             : Task.FromResult(ServiceResult<GridResult<TDto>>.Forbidden());
     }
@@ -64,7 +68,7 @@ public sealed class ReferenceDataService : IReferenceDataService
         where TDto : class
     {
         var set = SetFor<TDto>();
-        return CanRead()
+        return CanRead(set)
             ? _grid.ValuesAsync(set.Grid, set.Rows(_data), query, cancellationToken)
             : Task.FromResult(ServiceResult<IReadOnlyList<ColumnValueDto>>.Forbidden());
     }
@@ -73,14 +77,17 @@ public sealed class ReferenceDataService : IReferenceDataService
         where TDto : class
     {
         var set = SetFor<TDto>();
-        return CanRead()
+        return CanRead(set)
             ? _grid.ExportAsync(set.Grid, set.Rows(_data), query, cancellationToken)
             : Task.FromResult(ServiceResult<GridFile>.Forbidden());
     }
 
     public async Task<ServiceResult<TDto>> GetAsync<TDto>(Guid id, CancellationToken cancellationToken)
-        where TDto : class =>
-        CanRead() ? await ReadAsync(SetFor<TDto>(), id, cancellationToken) : ServiceResult<TDto>.Forbidden();
+        where TDto : class
+    {
+        var set = SetFor<TDto>();
+        return CanRead(set) ? await ReadAsync(set, id, cancellationToken) : ServiceResult<TDto>.Forbidden();
+    }
 
     public Task<ServiceResult<TDto>> CreateAsync<TDto>(SaveReferenceRequest<TDto> request, CancellationToken cancellationToken)
         where TDto : class =>
@@ -147,7 +154,9 @@ public sealed class ReferenceDataService : IReferenceDataService
         return Expression.Lambda<Func<TDto, bool>>(body, key.Parameters);
     }
 
-    private bool CanRead() => ConsoleCaller.IsStaff(_currentUser);
+    private bool CanRead<TDto>(IReferenceSet<TDto> set)
+        where TDto : class =>
+        set.AdministratorsOnly ? ConsoleCaller.IsAdministrator(_currentUser) : ConsoleCaller.IsStaff(_currentUser);
 
     private static IReferenceSet<TDto> SetFor<TDto>()
         where TDto : class =>

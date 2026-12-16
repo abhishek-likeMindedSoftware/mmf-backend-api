@@ -8,6 +8,7 @@ using MyMassFuture.Application.Tests.Fakes;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Repositories;
 using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs.Grid;
 using MyMassFuture.Shared.DTOs.Records;
 using MyMassFuture.Shared.Enums;
 
@@ -147,6 +148,11 @@ public sealed class RecordServiceTests : IDisposable
         var file = await As(maya, r => r.Documents.OpenAsync(upload.Data.Id, default));
         using var reader = new StreamReader(file.Data!.Content);
         (await reader.ReadToEndAsync()).Should().StartWith("%PDF");
+
+        // This storage has no URLs, so the link tells the app to use /file.
+        var link = await As(maya, r => r.Documents.LinkAsync(upload.Data.Id, default));
+        link.Data!.Url.Should().BeNull();
+        link.Data.FileName.Should().Be("transcript.pdf");
     }
 
     [Fact]
@@ -170,6 +176,7 @@ public sealed class RecordServiceTests : IDisposable
         var other = await _host.Query(db => db.Students.Where(s => s.Id != maya).Select(s => s.Id).FirstAsync());
 
         (await As(other, r => r.Documents.OpenAsync(doc.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+        (await As(other, r => r.Documents.LinkAsync(doc.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
         (await As(other, r => r.Documents.DeleteAsync(doc.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
 
         await _host.Query(async db =>
@@ -398,7 +405,7 @@ public sealed class RecordServiceTests : IDisposable
         var thread = (await As(maya, r => r.Messages.CreateAsync(new NewThreadRequest(slug, null, "Orientation", "When is orientation?"), default))).Data!;
         var luis = await _host.LuisAsync();
         var notifier = new RecordingNotifier();
-        ConsoleMessageService Messages(TestDbContext c, FakeCurrentUser u) => new(new RecordsRepository(c), new UnitOfWork(c), notifier, u, _host.Db.Clock);
+        ConsoleMessageService Messages(TestDbContext c, FakeCurrentUser u) => new(new RecordsRepository(c), new UnitOfWork(c), notifier, u, _host.Db.Clock, ClaimServices.Emails(c));
 
         var inbox = await AsStaff(luis, c => Messages(c, luis).ListAsync(default));
         inbox.Data!.Should().Contain(t => t.Id == thread.Id && t.UnreadCount == 1);
@@ -430,7 +437,7 @@ public sealed class RecordServiceTests : IDisposable
         var maya = await StudentAsync("maya-fresh");
         var student = FakeCurrentUser.Student(maya);
 
-        var result = await AsStaff(student, c => new ConsoleMessageService(new RecordsRepository(c), new UnitOfWork(c), new NullMessageNotifier(), student, _host.Db.Clock).ListAsync(default));
+        var result = await AsStaff(student, c => new ConsoleMessageService(new RecordsRepository(c), new UnitOfWork(c), new NullMessageNotifier(), student, _host.Db.Clock, ClaimServices.Emails(c)).ListAsync(default));
 
         result.Success.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
@@ -445,31 +452,79 @@ public sealed class RecordServiceTests : IDisposable
         var college = await _host.Query(db => db.Offers.Where(o => o.StudentId == maya).Select(o => o.InstitutionId).FirstAsync());
         var noOffer = await _host.Query(db => db.Institutions.Where(i => !db.Offers.Any(o => o.StudentId == maya && o.InstitutionId == i.Id)).Select(i => i.Id).FirstAsync());
         var luis = await _host.LuisAsync();
-        ConsoleDocumentService Docs(TestDbContext c, FakeCurrentUser u) => new(new RecordsRepository(c), Storage, new UnitOfWork(c), u, _host.Db.Clock);
 
         var created = await AsStaff(luis, c => Docs(c, luis).CreateAsync(new CreateDocumentRequestRequest(sasid, "Immunization record", "A photo is fine.", null), default));
         created.Success.Should().BeTrue(created.Message);
-        created.Data!.RequestedBy.Should().Be("DHE");
+        created.Data!.Request.RequestedBy.Should().Be("DHE");
 
         // The student's side sees it, and there is nothing to review until they upload.
         (await As(maya, r => r.Documents.ListAsync(default))).Data!.Requested.Should().Contain(r => r.Title == "Immunization record");
-        (await AsStaff(luis, c => Docs(c, luis).AcceptAsync(created.Data.Id, default))).ErrorCode.Should().Be(ErrorCodes.DocLocked);
+        (await AsStaff(luis, c => Docs(c, luis).AcceptAsync(created.Data.Request.Id, default))).ErrorCode.Should().Be(ErrorCodes.DocLocked);
 
-        await As(maya, r => r.Documents.UploadAsync("record.pdf", 14, Pdf(), created.Data.Id, default));
-        (await AsStaff(luis, c => Docs(c, luis).ReturnAsync(created.Data.Id, new ReturnDocumentRequest("short"), default))).ErrorCode.Should().Be(ErrorCodes.ReasonRequired);
-        var sentBack = await AsStaff(luis, c => Docs(c, luis).ReturnAsync(created.Data.Id, new ReturnDocumentRequest("The photo is too blurry to read."), default));
-        sentBack.Data!.Status.Should().Be(DocumentRequestStatus.Returned);
-        (await As(maya, r => r.Documents.ListAsync(default))).Data!.Requested.Single(r => r.Id == created.Data.Id).ReturnReason.Should().Contain("blurry");
+        await As(maya, r => r.Documents.UploadAsync("record.pdf", 14, Pdf(), created.Data.Request.Id, default));
+        (await AsStaff(luis, c => Docs(c, luis).ReturnAsync(created.Data.Request.Id, new ReturnDocumentRequest("short"), default))).ErrorCode.Should().Be(ErrorCodes.ReasonRequired);
+        var sentBack = await AsStaff(luis, c => Docs(c, luis).ReturnAsync(created.Data.Request.Id, new ReturnDocumentRequest("The photo is too blurry to read."), default));
+        sentBack.Data!.Request.Status.Should().Be(DocumentRequestStatus.Returned);
+        (await As(maya, r => r.Documents.ListAsync(default))).Data!.Requested.Single(r => r.Id == created.Data.Request.Id).ReturnReason.Should().Contain("blurry");
 
-        await As(maya, r => r.Documents.UploadAsync("record2.pdf", 14, Pdf(), created.Data.Id, default));
-        (await AsStaff(luis, c => Docs(c, luis).AcceptAsync(created.Data.Id, default))).Data!.Status.Should().Be(DocumentRequestStatus.Accepted);
+        await As(maya, r => r.Documents.UploadAsync("record2.pdf", 14, Pdf(), created.Data.Request.Id, default));
+        (await AsStaff(luis, c => Docs(c, luis).AcceptAsync(created.Data.Request.Id, default))).Data!.Request.Status.Should().Be(DocumentRequestStatus.Accepted);
 
         var other = CollegeUser(noOffer);
         (await AsStaff(other, c => Docs(c, other).CreateAsync(new CreateDocumentRequestRequest(sasid, "Housing form", null, null), default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
         var own = CollegeUser(college);
         var fromCollege = await AsStaff(own, c => Docs(c, own).CreateAsync(new CreateDocumentRequestRequest(sasid, "Housing form", null, null), default));
         fromCollege.Success.Should().BeTrue(fromCollege.Message);
-        (await AsStaff(other, c => Docs(c, other).ListAsync(default))).Data!.Should().BeEmpty();
-        (await AsStaff(other, c => Docs(c, other).AcceptAsync(fromCollege.Data!.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+        (await AsStaff(other, c => Docs(c, other).GetPageAsync(new GridQuery(), default))).Data!.Items.Should().BeEmpty();
+        (await AsStaff(other, c => Docs(c, other).AcceptAsync(fromCollege.Data!.Request.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+    }
+
+    private ConsoleDocumentService Docs(TestDbContext context, FakeCurrentUser user) =>
+        new(new RecordsRepository(context), Storage, new UnitOfWork(context), user, _host.Db.AuditContext, _host.Db.Clock, _host.Grid(context), ClaimServices.Emails(context));
+
+    [Fact]
+    public async Task The_request_grid_detail_and_file_are_scoped_to_the_college_and_read_only_staff_only_look()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya-fresh");
+        var sasid = await _host.Query(db => db.Students.Where(s => s.Id == maya).Select(s => s.Sasid).SingleAsync());
+        var college = await _host.Query(db => db.Offers.Where(o => o.StudentId == maya).Select(o => o.InstitutionId).FirstAsync());
+        var otherCollege = await _host.Query(db => db.Institutions.Where(i => i.Id != college).Select(i => i.Id).FirstAsync());
+        var own = CollegeUser(college);
+        var other = CollegeUser(otherCollege);
+        var luis = await _host.LuisAsync();
+        var readOnly = await _host.ReadOnlyAsync();
+
+        var created = (await AsStaff(own, c => Docs(c, own).CreateAsync(new CreateDocumentRequestRequest(sasid, "Housing form", null, null), default))).Data!;
+        created.Actions.Should().OnlyContain(a => !a.Allowed);
+        var upload = (await As(maya, r => r.Documents.UploadAsync("housing.pdf", 14, Pdf(), created.Request.Id, default))).Data!;
+
+        // The grid: the college sees its own request with Accept open; DHE sees it too; another college sees nothing.
+        var page = (await AsStaff(own, c => Docs(c, own).GetPageAsync(new GridQuery(), default))).Data!;
+        page.Items.Should().ContainSingle(r => r.Id == created.Request.Id && r.CanReview && r.UploadCount == 1 && r.UploadedFileName == "housing.pdf");
+        (await AsStaff(luis, c => Docs(c, luis).GetPageAsync(new GridQuery(), default))).Data!.Items.Should().Contain(r => r.Id == created.Request.Id);
+        (await AsStaff(readOnly, c => Docs(c, readOnly).GetPageAsync(new GridQuery(), default))).Data!.Items.Should().Contain(r => r.Id == created.Request.Id && !r.CanReview);
+
+        // The detail lists the upload; Read-only staff see it with the actions closed and cannot review.
+        var detail = (await AsStaff(own, c => Docs(c, own).GetAsync(created.Request.Id, default))).Data!;
+        detail.Uploads.Should().ContainSingle(d => d.Id == upload.Id);
+        detail.Actions.Should().OnlyContain(a => a.Allowed);
+        var looked = (await AsStaff(readOnly, c => Docs(c, readOnly).GetAsync(created.Request.Id, default))).Data!;
+        looked.Actions.Should().OnlyContain(a => !a.Allowed);
+        (await AsStaff(readOnly, c => Docs(c, readOnly).AcceptAsync(created.Request.Id, default))).ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        (await AsStaff(readOnly, c => Docs(c, readOnly).CreateAsync(new CreateDocumentRequestRequest(sasid, "Another form", null, null), default))).ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        (await AsStaff(other, c => Docs(c, other).GetAsync(created.Request.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+
+        // The file by its id: the college and DHE open it, and each open is audited; another college gets not found.
+        var opened = await AsStaff(own, c => Docs(c, own).OpenDocumentAsync(upload.Id, default));
+        opened.Success.Should().BeTrue(opened.Message);
+        await opened.Data!.Content.DisposeAsync();
+        (await AsStaff(other, c => Docs(c, other).OpenDocumentAsync(upload.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+        (await AsStaff(other, c => Docs(c, other).OpenDocumentAsync(Guid.NewGuid(), default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+        (await _host.Query(db => db.AuditLogs.CountAsync(a => a.Action == ConsoleDocumentService.AuditOpened && a.EntityId == upload.Id))).Should().Be(1);
+
+        // A student cannot use the staff side.
+        var student = FakeCurrentUser.Student(maya);
+        (await AsStaff(student, c => Docs(c, student).GetPageAsync(new GridQuery(), default))).ErrorCode.Should().Be(ErrorCodes.Forbidden);
     }
 }
