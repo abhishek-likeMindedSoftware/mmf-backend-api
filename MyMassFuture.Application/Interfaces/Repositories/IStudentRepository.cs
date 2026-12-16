@@ -37,4 +37,10 @@ public interface IStudentRepository
     /// access, preferences, profile answers and repeatable entries (deleted ones included).
     /// </summary>
     Task<Paged<AuditEntryDto>> GetHistoryAsync(Guid studentId, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>One page of the emails sent about the student (the send log), newest first.</summary>
+    Task<Paged<NotificationLogEntryDto>> GetNotificationLogAsync(Guid studentId, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>One logged email of the student with its body, or null when it is not about this student.</summary>
+    Task<NotificationLogDetailDto?> GetNotificationLogEntryAsync(Guid studentId, Guid logId, CancellationToken cancellationToken);
 }

@@ -13,4 +13,13 @@ public interface IMergeSourceRepository
     /// projected, a fixed number of queries).
     /// </summary>
     Task<MergeSource?> GetByEmailAsync(string email, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The merge data of one student for a real letter: with <paramref name="claimId"/>, that claim and its offer; with
+    /// <paramref name="offerId"/>, that offer and no claim. Null when the student, claim or offer is not this student's.
+    /// </summary>
+    Task<MergeSource?> GetForStudentAsync(Guid studentId, Guid? claimId, Guid? offerId, CancellationToken cancellationToken);
+
+    /// <summary>The claims and live offers of a student that letters can be about.</summary>
+    Task<LetterSubjects> GetLetterSubjectsAsync(Guid studentId, CancellationToken cancellationToken);
 }

@@ -36,6 +36,12 @@ public interface IStudent360Service
     /// <summary>One page of the student's audit entries, newest first (pages start at 1).</summary>
     Task<ServiceResult<Paged<AuditEntryDto>>> GetHistoryAsync(Guid studentId, int page, CancellationToken cancellationToken);
 
+    /// <summary>One page of the emails sent about the student (subject, address, template, status, error), newest first (pages start at 1).</summary>
+    Task<ServiceResult<Paged<NotificationLogEntryDto>>> GetNotificationLogAsync(Guid studentId, int page, CancellationToken cancellationToken);
+
+    /// <summary>One logged email of the student with its body (tokens hidden). 404 when it is not about this student.</summary>
+    Task<ServiceResult<NotificationLogDetailDto>> GetNotificationLogEntryAsync(Guid studentId, Guid logId, CancellationToken cancellationToken);
+
     /// <summary>
     /// Program Administrators and Operations Analysts: replaces the contact fields with a reason, audits the changes and
     /// recalculates the profile completeness (03-business-rules.md section 2).

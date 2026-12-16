@@ -16,7 +16,7 @@ public sealed class UserGridService : IUserGridService
     public const string GridName = "users";
 
     /// <summary>
-    /// The Users grid. <c>roles</c> is a list field: a role filter matches anyone holding that role. <c>q</c> searches
+    /// The Users grid: every registered account, portal and console. <c>roles</c> is a list field: a role filter matches anyone holding that role. <c>q</c> searches
     /// name, username, email and role keys. Opens sorted by name.
     /// </summary>
     public static readonly GridDefinition<ConsoleUserGridSource, ConsoleUserDto> Grid =
@@ -48,17 +48,17 @@ public sealed class UserGridService : IUserGridService
 
     public Task<ServiceResult<GridResult<ConsoleUserDto>>> GetPageAsync(GridQuery query, CancellationToken cancellationToken) =>
         IsAdministrator()
-            ? _grid.PageAsync(Grid, _accounts.ConsoleUserGridRows(), query, cancellationToken)
+            ? _grid.PageAsync(Grid, _accounts.UserGridRows(), query, cancellationToken)
             : Task.FromResult(ServiceResult<GridResult<ConsoleUserDto>>.Forbidden());
 
     public Task<ServiceResult<IReadOnlyList<ColumnValueDto>>> GetValuesAsync(GridValuesQuery query, CancellationToken cancellationToken) =>
         IsAdministrator()
-            ? _grid.ValuesAsync(Grid, _accounts.ConsoleUserGridRows(), query, cancellationToken)
+            ? _grid.ValuesAsync(Grid, _accounts.UserGridRows(), query, cancellationToken)
             : Task.FromResult(ServiceResult<IReadOnlyList<ColumnValueDto>>.Forbidden());
 
     public Task<ServiceResult<GridFile>> ExportAsync(GridExportQuery query, CancellationToken cancellationToken) =>
         IsAdministrator()
-            ? _grid.ExportAsync(Grid, _accounts.ConsoleUserGridRows(), query, cancellationToken)
+            ? _grid.ExportAsync(Grid, _accounts.UserGridRows(), query, cancellationToken)
             : Task.FromResult(ServiceResult<GridFile>.Forbidden());
 
     /// <summary>A grid row as the API sends it; also the shape <see cref="UserService"/> returns.</summary>

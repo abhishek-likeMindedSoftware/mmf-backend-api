@@ -19,6 +19,9 @@ public interface IOfferFileService
 
     Task<ServiceResult<GridFile>> ExportFilesAsync(GridExportQuery query, CancellationToken cancellationToken);
 
+    /// <summary>The blank upload template: a CSV with the layout's column headings and one example row.</summary>
+    ServiceResult<GridFile> GetTemplate();
+
     /// <summary>Stores the original and its rows as a new version for the term, status Received. Validation is a separate step.</summary>
     Task<ServiceResult<OfferFileRowDto>> UploadAsync(OfferFileUpload upload, CancellationToken cancellationToken);
 

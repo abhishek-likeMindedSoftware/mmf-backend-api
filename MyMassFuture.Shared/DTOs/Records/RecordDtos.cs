@@ -84,6 +84,11 @@ public sealed record DocumentFileDto(string FileName, string ContentType, Stream
 /// <summary>A SAS URL for one stored file; a null <c>Url</c> means read the bytes from the matching <c>/file</c> endpoint.</summary>
 public sealed record FileLinkDto(string? Url, string FileName);
 
+/// <summary>A letter the student can generate now: a published template and the claim or offer it is about.</summary>
+public sealed record LetterDto(string Code, Guid SourceId, string Title, string Subject);
+
+public sealed record GenerateLetterRequest(string Code, Guid SourceId);
+
 // ---------- messages ----------
 
 public sealed record ThreadSummaryDto(

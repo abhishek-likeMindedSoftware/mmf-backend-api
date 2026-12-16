@@ -80,7 +80,7 @@ public static class ProgramSettingLimits
     public const int IdentityMaxFailedSetsMax = 10;
 
     public const int InviteExpiryDaysMin = 1;
-    public const int InviteExpiryDaysMax = 60;
+    public const int InviteExpiryDaysMax = 365;
 
     public const int DeliveryMaxAttemptsMin = 1;
     public const int DeliveryMaxAttemptsMax = 10;

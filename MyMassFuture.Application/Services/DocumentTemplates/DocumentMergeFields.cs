@@ -176,6 +176,13 @@ public static class DocumentMergeFields
         return For(code).ToDictionary(f => f.Name, f => f.Value(context) ?? f.Example, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>The values for a real letter: a field the data has nothing for is left empty, never filled with its example.</summary>
+    public static IReadOnlyDictionary<string, string> LetterValues(string code, DocumentMergeContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return For(code).ToDictionary(f => f.Name, f => f.Value(context) ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>The names in <paramref name="found"/> that <paramref name="code"/> does not allow, in alphabetical order.</summary>
     public static IReadOnlyList<string> Unknown(string code, IEnumerable<string> found)
     {

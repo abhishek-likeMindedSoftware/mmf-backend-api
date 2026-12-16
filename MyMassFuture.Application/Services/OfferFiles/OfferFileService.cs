@@ -83,6 +83,18 @@ public sealed class OfferFileService : IOfferFileService
     public Task<ServiceResult<GridFile>> ExportFilesAsync(GridExportQuery query, CancellationToken cancellationToken) =>
         Allowed() ? _grid.ExportAsync(OfferFileGrids.Files, _files.GridRows(), query, cancellationToken) : Task.FromResult(ServiceResult<GridFile>.Forbidden());
 
+    public ServiceResult<GridFile> GetTemplate()
+    {
+        if (!Allowed())
+        {
+            return ServiceResult<GridFile>.Forbidden();
+        }
+
+        IReadOnlyList<IReadOnlyList<object?>> example = [OfferFileLayout.Columns.Select(c => (object?)OfferFileLayout.TemplateExample[c]).ToList()];
+        var content = GridFileWriter.WriteTable(GridExportFormat.Csv, "Offer file", OfferFileLayout.Columns, example);
+        return ServiceResult<GridFile>.Ok(new GridFile(OfferFileLayout.TemplateFileName, GridFileWriter.CsvContentType, content));
+    }
+
     public async Task<ServiceResult<OfferFileRowDto>> UploadAsync(OfferFileUpload upload, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(upload);

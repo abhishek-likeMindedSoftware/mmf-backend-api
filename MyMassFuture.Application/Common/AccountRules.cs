@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using System.Text.RegularExpressions;
 using MyMassFuture.Shared.DTOs.Auth;
 
@@ -42,6 +43,11 @@ public static partial class AccountRules
     /// <summary>An optional phone number: trimmed, or null when blank.</summary>
     public static string? NormalizePhone(string? phoneNumber) =>
         string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
+
+    /// <summary>An address with a user and a dotted host, no longer than <paramref name="maxLength"/>, as <see cref="MailAddress"/> reads it.</summary>
+    public static bool IsEmail(string value, int maxLength) =>
+        value.Length <= maxLength && MailAddress.TryCreate(value, out var address) && address.Address == value
+        && address.Host.Contains('.', StringComparison.Ordinal);
 
     /// <summary>"First Last", cut to the column length.</summary>
     public static string DisplayName(string firstName, string lastName)

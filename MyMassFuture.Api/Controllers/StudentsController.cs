@@ -22,11 +22,13 @@ public sealed class StudentsController : ApiControllerBase
     private readonly ICorrectionService _corrections;
     private readonly IStudentActionService _actions;
     private readonly IInvitationService _invitations;
+    private readonly IStudentImportService _import;
 
     public StudentsController(
-        IStudentGridService students, IStudentRecordService records, IStudent360Service tabs, ICorrectionService corrections, IStudentActionService actions,
+        IStudentImportService import, IStudentGridService students, IStudentRecordService records, IStudent360Service tabs, ICorrectionService corrections, IStudentActionService actions,
         IInvitationService invitations)
     {
+        _import = import;
         _invitations = invitations;
         _actions = actions;
         _students = students;
@@ -60,14 +62,21 @@ public sealed class StudentsController : ApiControllerBase
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<ImportContactsResultDto>>> ImportContacts(IFormFile? file, CancellationToken cancellationToken)
     {
-        if (file is null)
-        {
-            return FromResult(ServiceResult<ImportContactsResultDto>.ValidationFailed(new Dictionary<string, string[]> { ["file"] = ["Choose a file."] }));
-        }
-
-        await using var content = file.OpenReadStream();
-        return FromResult(await _invitations.ImportContactsAsync(file.FileName, file.Length, content, cancellationToken));
+        return await FromUpload(file, (name, length, content) => _invitations.ImportContactsAsync(name, length, content, cancellationToken));
     }
+
+    /// <summary>Adds and updates student records by SASID from an .xlsx or .csv file.</summary>
+    [HttpPost("import")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<ActionResult<ApiResponse<SpreadsheetImportResultDto>>> Import(IFormFile? file, CancellationToken cancellationToken) =>
+        await FromUpload(file, (name, length, content) => _import.ImportAsync(name, length, content, cancellationToken));
+
+    /// <summary>An empty .xlsx with the column headings the import reads.</summary>
+    [HttpGet("import-template")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public ActionResult ImportTemplate() => FromFile(_import.GetTemplate());
 
     /// <summary>Emails each chosen student a single-use link that creates their account and links their record.</summary>
     [HttpPost("link-invitations")]
@@ -141,6 +150,20 @@ public sealed class StudentsController : ApiControllerBase
     [Authorize(Policy = PolicyConstants.Staff)]
     public async Task<ActionResult<ApiResponse<Paged<AuditEntryDto>>>> History(Guid id, [FromQuery] int page = 1, CancellationToken cancellationToken = default) =>
         FromResult(await _tabs.GetHistoryAsync(id, page, cancellationToken));
+
+    /// <summary>The emails sent about the student (the send log), newest first, 25 a page.</summary>
+    [HttpGet("{id:guid}/notification-log")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<Paged<NotificationLogEntryDto>>>> NotificationLog(
+        Guid id, [FromQuery] int page = 1, CancellationToken cancellationToken = default) =>
+        FromResult(await _tabs.GetNotificationLogAsync(id, page, cancellationToken));
+
+    /// <summary>One logged email of the student with its body (single-use tokens hidden).</summary>
+    [HttpGet("{id:guid}/notification-log/{logId:guid}")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<NotificationLogDetailDto>>> NotificationLogEntry(
+        Guid id, Guid logId, CancellationToken cancellationToken) =>
+        FromResult(await _tabs.GetNotificationLogEntryAsync(id, logId, cancellationToken));
 
     [HttpPut("{id:guid}/contact")]
     [Authorize(Policy = PolicyConstants.StaffOperator)]

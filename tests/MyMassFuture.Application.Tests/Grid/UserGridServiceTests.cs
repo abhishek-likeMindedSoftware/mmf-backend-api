@@ -18,21 +18,22 @@ public sealed class UserGridServiceTests : IDisposable
     private readonly ProfileTestHost _host = new();
 
     [Fact]
-    public async Task A_page_has_console_accounts_only_with_role_names_and_college()
+    public async Task A_page_has_every_account_with_role_names_and_college()
     {
         await SeedAsync();
 
         var page = (await Page(new GridQuery())).Data!;
 
-        page.TotalCount.Should().Be(4);
+        page.TotalCount.Should().Be(5);
         page.Items.Select(u => u.Email).Should().Equal(
-            "dana.kim@example.org", "erin.walsh@example.org", "luis.ortega@example.org", "old.analyst@example.org");
+            "dana.kim@example.org", "erin.walsh@example.org", "luis.ortega@example.org", "maya.santos@example.org", "old.analyst@example.org");
         var erin = page.Items[1];
         erin.Roles.Should().Equal(new RoleRef(RoleConstants.OperationsAnalyst, "Operations Analyst"), new RoleRef(RoleConstants.ProgramAdministrator, "Program Administrator"));
         erin.Institution.Should().BeNull();
         erin.LastSignInAt.Should().Be(SignedInAt);
         page.Items[0].Institution!.ShortName.Should().Be("Salem State");
-        page.Items[3].IsActive.Should().BeFalse();
+        page.Items[3].Roles.Should().Equal(new RoleRef(RoleConstants.Student, "Student"));
+        page.Items[4].IsActive.Should().BeFalse();
     }
 
     [Fact]
@@ -43,12 +44,13 @@ public sealed class UserGridServiceTests : IDisposable
         (await Emails(new GridQuery { Filter = ["roles:in:OperationsAnalyst"] }))
             .Should().Equal("erin.walsh@example.org", "luis.ortega@example.org", "old.analyst@example.org");
         (await Emails(new GridQuery { Filter = ["roles:eq:ProgramAdministrator"] })).Should().Equal("erin.walsh@example.org");
-        (await Emails(new GridQuery { Filter = ["roles:ne:OperationsAnalyst"] })).Should().Equal("dana.kim@example.org");
+        (await Emails(new GridQuery { Filter = ["roles:ne:OperationsAnalyst"] })).Should().Equal("dana.kim@example.org", "maya.santos@example.org");
+        (await Emails(new GridQuery { Filter = ["roles:in:Student"] })).Should().Equal("maya.santos@example.org");
         (await Emails(new GridQuery { Filter = ["roles:in:OperationsAnalyst", "isActive:eq:true"] }))
             .Should().Equal("erin.walsh@example.org", "luis.ortega@example.org");
         (await Emails(new GridQuery { Filter = ["institution.code:notnull"] })).Should().Equal("dana.kim@example.org");
         (await Emails(new GridQuery { Filter = ["lastSignInAt:isnull"] }))
-            .Should().Equal("dana.kim@example.org", "luis.ortega@example.org", "old.analyst@example.org");
+            .Should().Equal("dana.kim@example.org", "luis.ortega@example.org", "maya.santos@example.org", "old.analyst@example.org");
     }
 
     [Theory]
@@ -127,7 +129,7 @@ public sealed class UserGridServiceTests : IDisposable
         return result.Data!.Items.Select(u => u.Email).ToList();
     }
 
-    /// <summary>Erin (two staff roles, signed in), Luis (analyst), Dana (Salem State), an old deactivated analyst, and a student who is not a console user.</summary>
+    /// <summary>Erin (two staff roles, signed in), Luis (analyst), Dana (Salem State), an old deactivated analyst, and a registered student (the grid lists portal accounts too).</summary>
     private async Task SeedAsync()
     {
         await using var db = _host.Db.NewContext();

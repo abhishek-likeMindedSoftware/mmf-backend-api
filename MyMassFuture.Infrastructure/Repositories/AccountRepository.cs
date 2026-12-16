@@ -198,34 +198,37 @@ public sealed class AccountRepository : IAccountRepository
                 && (s.LinkStatus == LinkStatus.LinkedByVerification || s.LinkStatus == LinkStatus.LinkedByDhe),
             cancellationToken);
 
+    public IQueryable<ConsoleUserGridSource> UserGridRows() => ProjectUserRows(_db.AppUsers.AsNoTracking());
+
     public IQueryable<ConsoleUserGridSource> ConsoleUserGridRows()
     {
         var consoleRoles = RoleConstants.ConsoleRoles;
-        return _db.AppUsers
-            .AsNoTracking()
-            .Where(u => u.UserRoles.Any(r => consoleRoles.Contains(r.Role.Name)))
-            .Select(u => new ConsoleUserGridSource
-            {
-                Id = u.Id,
-                UserName = u.UserName,
-                Email = u.Email,
-                FirstName = u.FirstName,
-                LastName = u.LastName,
-                DisplayName = u.DisplayName,
-                PhoneNumber = u.PhoneNumber,
-                Roles = u.UserRoles.Select(r => r.Role.Name),
-                InstitutionCode = u.Institution == null ? null : u.Institution.Code,
-                InstitutionShortName = u.Institution == null ? null : u.Institution.ShortName,
-                InstitutionSlug = u.Institution == null ? null : u.Institution.Slug,
-                InstitutionSegment = u.Institution == null ? null : u.Institution.Segment,
-                IsActive = u.IsActive,
-                MustChangePassword = u.MustChangePassword,
-                LastSignInAt = u.LastLoginAt,
-            });
+        return ProjectUserRows(_db.AppUsers.AsNoTracking()
+            .Where(u => u.UserRoles.Any(r => consoleRoles.Contains(r.Role.Name))));
     }
 
     public Task<ConsoleUserGridSource?> GetConsoleUserAsync(Guid userId, CancellationToken cancellationToken) =>
         ConsoleUserGridRows().FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+    private static IQueryable<ConsoleUserGridSource> ProjectUserRows(IQueryable<AppUser> users) =>
+        users.Select(u => new ConsoleUserGridSource
+        {
+            Id = u.Id,
+            UserName = u.UserName,
+            Email = u.Email,
+            FirstName = u.FirstName,
+            LastName = u.LastName,
+            DisplayName = u.DisplayName,
+            PhoneNumber = u.PhoneNumber,
+            Roles = u.UserRoles.Select(r => r.Role.Name),
+            InstitutionCode = u.Institution == null ? null : u.Institution.Code,
+            InstitutionShortName = u.Institution == null ? null : u.Institution.ShortName,
+            InstitutionSlug = u.Institution == null ? null : u.Institution.Slug,
+            InstitutionSegment = u.Institution == null ? null : u.Institution.Segment,
+            IsActive = u.IsActive,
+            MustChangePassword = u.MustChangePassword,
+            LastSignInAt = u.LastLoginAt,
+        });
 
     private IQueryable<AppUser> UsersWithRoles() =>
         _db.AppUsers.Include(u => u.UserRoles).ThenInclude(r => r.Role);

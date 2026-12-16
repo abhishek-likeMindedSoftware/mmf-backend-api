@@ -215,6 +215,29 @@ public sealed class StudentRepository : IStudentRepository
             })
             .ToListAsync(cancellationToken);
 
+    public async Task<Paged<NotificationLogEntryDto>> GetNotificationLogAsync(Guid studentId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var rows = _db.NotificationLogs.AsNoTracking().Where(n => n.StudentId == studentId);
+        var total = await rows.CountAsync(cancellationToken);
+        var items = await rows
+            .OrderByDescending(n => n.SentAt)
+            .ThenByDescending(n => n.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(n => new NotificationLogEntryDto(
+                n.Id, n.SentAt, n.Channel, n.To, n.RecipientName, n.Subject, n.TemplateCode, n.Provider, n.Status, n.ErrorMessage))
+            .ToListAsync(cancellationToken);
+        return new Paged<NotificationLogEntryDto> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
+    public Task<NotificationLogDetailDto?> GetNotificationLogEntryAsync(Guid studentId, Guid logId, CancellationToken cancellationToken) =>
+        _db.NotificationLogs.AsNoTracking()
+            .Where(n => n.Id == logId && n.StudentId == studentId)
+            .Select(n => new NotificationLogDetailDto(
+                n.Id, n.SentAt, n.Channel, n.To, n.RecipientName, n.Subject, n.TemplateCode, n.Provider, n.Status, n.ErrorMessage,
+                n.ProviderMessageId, n.LinkUrl, n.Body))
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<Paged<AuditEntryDto>> GetHistoryAsync(Guid studentId, int page, int pageSize, CancellationToken cancellationToken)
     {
         // Deleted children are included: their history stays part of the student's. Each branch names its entity so

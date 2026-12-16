@@ -23,9 +23,13 @@ internal static class SeedTestHost
 
     public static readonly PasswordHasher<AppUser> Hasher = new();
 
-    /// <summary>The demo claims and deliveries are off unless a test asks for them, so the colleges start without channels or claims.</summary>
-    public static SeedSettings Settings(bool enabled = true, string? demoPassword = DemoPassword, string? dataDirectory = null, bool demoDeliveries = false) =>
-        new() { Enabled = enabled, DemoPassword = demoPassword, DataDirectory = dataDirectory, DemoDeliveries = demoDeliveries };
+    /// <summary>The demo claims and deliveries are off unless a test asks for them, so the colleges start without channels or claims. Generated students get accounts here so the claims, corrections and work items have linked students to build on.</summary>
+    public static SeedSettings Settings(bool enabled = true, string? demoPassword = DemoPassword, string? dataDirectory = null, bool demoDeliveries = false, bool generatedStudentAccounts = true) =>
+        new()
+        {
+            Enabled = enabled, DemoPassword = demoPassword, DataDirectory = dataDirectory, DemoDeliveries = demoDeliveries,
+            GeneratedStudentAccounts = generatedStudentAccounts,
+        };
 
     public static DatabaseSeeder Seeder(
         MyMassFutureDbContext db,

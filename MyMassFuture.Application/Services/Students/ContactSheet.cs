@@ -1,4 +1,3 @@
-using ClosedXML.Excel;
 using MyMassFuture.Application.Common;
 
 namespace MyMassFuture.Application.Services.Students;
@@ -14,7 +13,7 @@ internal static class ContactSheet
     /// <exception cref="FormatException">The file cannot be read or has no SASID column.</exception>
     public static List<ContactRow> Read(string fileName, Stream content)
     {
-        var table = fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? ReadCsv(content) : ReadXlsx(content);
+        var table = SpreadsheetReader.Read(fileName, content);
         if (table.Count == 0) return [];
 
         var header = table[0].Cells.Select(h => h.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant()).ToList();
@@ -39,31 +38,5 @@ internal static class ContactSheet
         }
 
         return rows;
-    }
-
-    private static List<(int Number, IReadOnlyList<string> Cells)> ReadCsv(Stream content)
-    {
-        using var reader = new StreamReader(content);
-        return Csv.Parse(reader.ReadToEnd()).Select((cells, index) => (index + 1, cells)).ToList();
-    }
-
-    private static List<(int Number, IReadOnlyList<string> Cells)> ReadXlsx(Stream content)
-    {
-        try
-        {
-            using var copy = new MemoryStream();
-            content.CopyTo(copy);
-            copy.Position = 0;
-            using var workbook = new XLWorkbook(copy);
-            var sheet = workbook.Worksheet(1);
-            var lastColumn = sheet.LastColumnUsed()?.ColumnNumber() ?? 0;
-            return sheet.RowsUsed()
-                .Select(r => (r.RowNumber(), (IReadOnlyList<string>)Enumerable.Range(1, lastColumn).Select(c => r.Cell(c).GetFormattedString()).ToList()))
-                .ToList();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            throw new FormatException("The file is not a readable .xlsx workbook.", ex);
-        }
     }
 }

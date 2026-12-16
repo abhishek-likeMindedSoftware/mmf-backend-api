@@ -80,6 +80,9 @@ public interface IAccountRepository
     /// </summary>
     Task<bool> IsLinkedStudentAsync(Guid studentId, Guid? userId, CancellationToken cancellationToken);
 
+    /// <summary>Every account (students, guardians and console users, active or not) as Users grid rows; read-only, composed in SQL.</summary>
+    IQueryable<ConsoleUserGridSource> UserGridRows();
+
     /// <summary>Every console account (any console role, active or not) as Users grid rows; read-only, composed in SQL.</summary>
     IQueryable<ConsoleUserGridSource> ConsoleUserGridRows();
 

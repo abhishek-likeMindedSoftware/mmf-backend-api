@@ -43,7 +43,8 @@ public sealed class DocumentService : IDocumentService
             r.Id, r.Institution?.ShortName ?? "DHE", r.Title, r.Instructions, r.DueDate, r.Status, r.ReturnReason,
             docs.Where(d => d.DocumentRequestId == r.Id).Select(Map).ToList())).ToList();
         var dto = new DocumentsDto(
-            docs.Where(d => d.Category is DocumentCategory.OfferLetter or DocumentCategory.ClaimReceipt).Select(Map).ToList(),
+            docs.Where(d => d.Category is DocumentCategory.OfferLetter or DocumentCategory.ClaimReceipt
+                || (d.Category == DocumentCategory.Other && d.Source != ActorType.Student)).Select(Map).ToList(),
             requested,
             docs.Where(d => d.Source == ActorType.Student && d.DocumentRequestId is null).Select(Map).ToList(),
             new DocumentRulesDto(MaxMegabytes, Allowed));

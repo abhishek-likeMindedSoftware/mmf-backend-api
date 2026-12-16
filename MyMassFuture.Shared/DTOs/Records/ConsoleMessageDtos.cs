@@ -31,6 +31,7 @@ public sealed record ConsoleDocumentRequestDto(
 public sealed record ConsoleDocumentRequestDetailDto(
     ConsoleDocumentRequestDto Request, IReadOnlyList<StudentDocumentDto> Uploads, IReadOnlyList<ActionStateDto> Actions);
 
-public sealed record CreateDocumentRequestRequest(string? Sasid, string? Title, string? Instructions, DateOnly? DueDate);
+/// <summary>Names the student by <c>Sasid</c> (the Document requests page) or by <c>StudentId</c> (Student 360, which only holds the masked SASID); <c>StudentId</c> wins when both are sent.</summary>
+public sealed record CreateDocumentRequestRequest(string? Sasid, string? Title, string? Instructions, DateOnly? DueDate, Guid? StudentId = null);
 
 public sealed record ReturnDocumentRequest(string? Reason);

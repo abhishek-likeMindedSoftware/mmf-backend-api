@@ -12,7 +12,7 @@ using MyMassFuture.Infrastructure.Data;
 namespace MyMassFuture.Infrastructure.Migrations
 {
     [DbContext(typeof(MyMassFutureDbContext))]
-    [Migration("20261214150630_InitialMigration")]
+    [Migration("20261216110232_InitialMigration")]
     partial class InitialMigration
     {
         /// <inheritdoc />
@@ -24,6 +24,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.HasSequence<int>("ClaimNumbers");
+
+            modelBuilder.HasSequence<int>("WorkItemNumbers")
+                .StartsAt(1001L);
 
             modelBuilder.Entity("MessageAttachments", b =>
                 {
@@ -318,6 +323,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<int>("FailedLoginCount")
                         .HasColumnType("int");
 
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<Guid?>("InstitutionId")
                         .HasColumnType("uniqueidentifier");
 
@@ -330,6 +340,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<DateTime?>("LockoutEndAt")
                         .HasColumnType("datetime2");
 
@@ -341,6 +356,10 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("PhoneNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -349,8 +368,8 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.Property<string>("UserName")
                         .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("nvarchar(150)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.HasKey("Id");
 
@@ -571,6 +590,15 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AccommodationFlag")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("ClaimFormTemplateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ClaimFormVersion")
+                        .HasColumnType("int");
+
                     b.Property<string>("ClaimNumber")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -588,6 +616,17 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.Property<DateTime?>("ConfirmedProfileAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<string>("ContactMobilePhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("ContactSmsOptIn")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -617,11 +656,17 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<DateTime>("LastSavedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("LlcInterest")
+                        .HasColumnType("bit");
+
                     b.Property<Guid>("OfferId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("ProgramId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("ProgramUndecided")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("RequiresGuardianConsent")
                         .HasColumnType("bit");
@@ -639,6 +684,10 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.Property<Guid>("TermId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TypedName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -658,6 +707,8 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClaimFormTemplateId");
 
                     b.HasIndex("ClaimNumber")
                         .IsUnique()
@@ -848,6 +899,93 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.HasIndex("StudentId", "OccurredAt");
 
                     b.ToTable("ClaimEvents");
+                });
+
+            modelBuilder.Entity("MyMassFuture.Core.Entities.ConsentRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ConsentTemplateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("GuardianAccessId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("TemplateVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("TypedName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsentTemplateId");
+
+                    b.HasIndex("GuardianAccessId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("ClaimId", "GuardianAccessId")
+                        .IsUnique()
+                        .HasFilter("([IsDeleted] = 0 AND [Status] = 'Requested') AND [IsDeleted] = 0");
+
+                    b.ToTable("ConsentRequests");
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.ConsentTemplate", b =>
@@ -1147,6 +1285,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<int>("AttemptCount")
                         .HasColumnType("int");
 
@@ -1397,6 +1540,13 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasMaxLength(5)
                         .HasColumnType("nvarchar(5)");
 
+                    b.Property<string>("PlaceholdersJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]")
+                        .HasAnnotation("Mmf:Json", true);
+
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("datetime2");
 
@@ -1442,7 +1592,10 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
 
-                    b.ToTable("DocumentTemplates");
+                    b.ToTable("DocumentTemplates", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentTemplates_PlaceholdersJson_IsJson", "ISJSON([PlaceholdersJson]) = 1");
+                        });
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.EmailTemplate", b =>
@@ -1770,6 +1923,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<DateTime?>("LastOpenedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("RelationshipCode")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -1935,6 +2091,14 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AddressLine1")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("AddressLine2")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
                     b.Property<string>("AdmissionsEmail")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
@@ -1971,6 +2135,10 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<bool>("HousingAvailable")
                         .HasColumnType("bit");
 
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -1996,6 +2164,10 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<string>("Overview")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
                     b.Property<string>("Region")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -2015,6 +2187,10 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("State")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
 
                     b.Property<int?>("UndergraduateEnrollment")
                         .HasColumnType("int");
@@ -2230,16 +2406,70 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.ToTable("LinkAttempts");
                 });
 
-            modelBuilder.Entity("MyMassFuture.Core.Entities.LookupValue", b =>
+            modelBuilder.Entity("MyMassFuture.Core.Entities.LookupCategory", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Category")
+                    b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("LookupCategories");
+                });
+
+            modelBuilder.Entity("MyMassFuture.Core.Entities.LookupValue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -2269,6 +2499,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid>("LookupCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
 
@@ -2284,7 +2517,7 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Category", "Code")
+                    b.HasIndex("LookupCategoryId", "Code")
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
 
@@ -2505,6 +2738,102 @@ namespace MyMassFuture.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_Notifications_OneRecipient", "([StudentId] IS NOT NULL AND [GuardianId] IS NULL) OR ([StudentId] IS NULL AND [GuardianId] IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("MyMassFuture.Core.Entities.NotificationLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LinkUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("RecipientName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid?>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid?>("StudentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TemplateCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SentAt");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("To", "SentAt");
+
+                    b.ToTable("NotificationLogs");
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.NotificationPreference", b =>
@@ -2749,6 +3078,15 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<int>("OffersCreated")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OffersSuperseded")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OffersUpdated")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("datetime2");
 
@@ -2948,6 +3286,70 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.ToTable("OfferStudentActions");
                 });
 
+            modelBuilder.Entity("MyMassFuture.Core.Entities.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("StudentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TemplateCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SentAt");
+
+                    b.HasIndex("StudentId");
+
+                    b.ToTable("OutboxMessages");
+                });
+
             modelBuilder.Entity("MyMassFuture.Core.Entities.ProfileAnswer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3116,6 +3518,8 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.HasIndex("WorkQueueItemId");
 
+                    b.HasIndex("Status", "CreatedAt");
+
                     b.HasIndex("StudentId", "FieldName", "Status");
 
                     b.ToTable("ProfileChangeRequests");
@@ -3173,6 +3577,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<Guid?>("OwnerInstitutionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Placeholder")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -3197,6 +3604,8 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.HasIndex("BoundFieldPolicyId")
                         .IsUnique()
                         .HasFilter("([BoundFieldPolicyId] IS NOT NULL) AND [IsDeleted] = 0");
+
+                    b.HasIndex("OwnerInstitutionId");
 
                     b.HasIndex("QuestionKey")
                         .IsUnique()
@@ -3247,6 +3656,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<int?>("MinEntries")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("OwnerInstitutionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("ParentSectionId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3278,6 +3690,8 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OwnerInstitutionId");
 
                     b.HasIndex("ParentSectionId");
 
@@ -4129,6 +4543,69 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.ToTable("StudentDocuments");
                 });
 
+            modelBuilder.Entity("MyMassFuture.Core.Entities.StudentInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AcceptedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasFilter("([IsDeleted] = 0) AND [IsDeleted] = 0");
+
+                    b.ToTable("StudentInvitations");
+                });
+
             modelBuilder.Entity("MyMassFuture.Core.Entities.StudentPreference", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4175,6 +4652,10 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<string>("Priority3Code")
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("RegionsCsv")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
 
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uniqueidentifier");
@@ -4251,13 +4732,17 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DocumentRequestId");
+                    b.HasIndex("DocumentRequestId")
+                        .IsUnique()
+                        .HasFilter("([DocumentRequestId] IS NOT NULL AND [IsDeleted] = 0) AND [IsDeleted] = 0");
 
                     b.HasIndex("InstitutionId");
 
-                    b.HasIndex("StudentId");
-
                     b.HasIndex("TaskTemplateId");
+
+                    b.HasIndex("StudentId", "TaskTemplateId")
+                        .IsUnique()
+                        .HasFilter("([DocumentRequestId] IS NULL AND [IsDeleted] = 0) AND [IsDeleted] = 0");
 
                     b.ToTable("StudentTasks");
                 });
@@ -4606,6 +5091,11 @@ namespace MyMassFuture.Infrastructure.Migrations
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.Claim", b =>
                 {
+                    b.HasOne("MyMassFuture.Core.Entities.ProfileTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("ClaimFormTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MyMassFuture.Core.Entities.Institution", "Institution")
                         .WithMany()
                         .HasForeignKey("InstitutionId")
@@ -4710,6 +5200,33 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Navigation("Offer");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("MyMassFuture.Core.Entities.ConsentRequest", b =>
+                {
+                    b.HasOne("MyMassFuture.Core.Entities.Claim", "Claim")
+                        .WithMany()
+                        .HasForeignKey("ClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MyMassFuture.Core.Entities.ConsentTemplate", "ConsentTemplate")
+                        .WithMany()
+                        .HasForeignKey("ConsentTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MyMassFuture.Core.Entities.GuardianAccess", "GuardianAccess")
+                        .WithMany()
+                        .HasForeignKey("GuardianAccessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Claim");
+
+                    b.Navigation("ConsentTemplate");
+
+                    b.Navigation("GuardianAccess");
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.DataSourceRun", b =>
@@ -4843,6 +5360,17 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MyMassFuture.Core.Entities.LookupValue", b =>
+                {
+                    b.HasOne("MyMassFuture.Core.Entities.LookupCategory", "LookupCategory")
+                        .WithMany("Values")
+                        .HasForeignKey("LookupCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("LookupCategory");
+                });
+
             modelBuilder.Entity("MyMassFuture.Core.Entities.Message", b =>
                 {
                     b.HasOne("MyMassFuture.Core.Entities.MessageThread", "Thread")
@@ -4894,6 +5422,15 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Navigation("EmailTemplate");
 
                     b.Navigation("Guardian");
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("MyMassFuture.Core.Entities.NotificationLog", b =>
+                {
+                    b.HasOne("MyMassFuture.Core.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId");
 
                     b.Navigation("Student");
                 });
@@ -5020,6 +5557,15 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("MyMassFuture.Core.Entities.OutboxMessage", b =>
+                {
+                    b.HasOne("MyMassFuture.Core.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId");
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("MyMassFuture.Core.Entities.ProfileAnswer", b =>
                 {
                     b.HasOne("MyMassFuture.Core.Entities.Claim", "Claim")
@@ -5092,11 +5638,21 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .WithOne()
                         .HasForeignKey("MyMassFuture.Core.Entities.ProfileQuestion", "BoundFieldPolicyId");
 
+                    b.HasOne("MyMassFuture.Core.Entities.Institution", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerInstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("BoundFieldPolicy");
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.ProfileSection", b =>
                 {
+                    b.HasOne("MyMassFuture.Core.Entities.Institution", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerInstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MyMassFuture.Core.Entities.ProfileSection", "ParentSection")
                         .WithMany("SubSections")
                         .HasForeignKey("ParentSectionId");
@@ -5290,6 +5846,17 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("MyMassFuture.Core.Entities.StudentInvitation", b =>
+                {
+                    b.HasOne("MyMassFuture.Core.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("MyMassFuture.Core.Entities.StudentPreference", b =>
                 {
                     b.HasOne("MyMassFuture.Core.Entities.Student", "Student")
@@ -5395,6 +5962,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Navigation("Channels");
 
                     b.Navigation("Programs");
+                });
+
+            modelBuilder.Entity("MyMassFuture.Core.Entities.LookupCategory", b =>
+                {
+                    b.Navigation("Values");
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.MessageThread", b =>

@@ -125,15 +125,17 @@ public sealed class ConsoleDocumentService : IConsoleDocumentService
         if ((request.Instructions?.Trim().Length ?? 0) > InstructionsMax) errors["instructions"] = [$"Keep the instructions under {InstructionsMax} characters."];
         if (request.DueDate is { } due && due < _clock.EasternToday) errors["dueDate"] = ["Pick a day that has not passed."];
         var sasid = new string((request.Sasid ?? string.Empty).Where(char.IsDigit).ToArray());
-        if (sasid.Length != 10) errors["sasid"] = ["Enter the student's 10-digit SASID."];
+        if (request.StudentId is null && sasid.Length != 10) errors["sasid"] = ["Enter the student's 10-digit SASID."];
         if (errors.Count > 0) return ServiceResult<ConsoleDocumentRequestDetailDto>.ValidationFailed(errors);
 
-        var student = await _records.FindStudentBySasidAsync(sasid, cancellationToken);
+        var student = request.StudentId is { } studentId
+            ? await _records.FindStudentAsync(studentId, cancellationToken)
+            : await _records.FindStudentBySasidAsync(sasid, cancellationToken);
         var scope = ConsoleCaller.InstitutionScope(_currentUser);
         // A college may only ask its own students: those it made an offer to. Same answer as "no such student", so it cannot be used to look people up.
         if (student is null || (scope is { } college && !await _records.HasOfferAtAsync(student.Id, college, cancellationToken)))
         {
-            return ServiceResult<ConsoleDocumentRequestDetailDto>.NotFound("We could not find a student with that SASID.");
+            return ServiceResult<ConsoleDocumentRequestDetailDto>.NotFound(request.StudentId is null ? "We could not find a student with that SASID." : "We could not find that student.");
         }
 
         var document = new DocumentRequest

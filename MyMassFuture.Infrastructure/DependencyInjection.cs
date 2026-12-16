@@ -70,6 +70,7 @@ public static class DependencyInjection
         services.AddScoped<IRecordsRepository, RecordsRepository>();
         services.AddScoped<IMergeSourceRepository, MergeSourceRepository>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();
+        services.AddScoped<IStudentImportRepository, StudentImportRepository>();
         services.AddScoped<IOverviewRepository, OverviewRepository>();
         services.AddScoped<IDeliveryRepository, DeliveryRepository>();
         services.AddScoped<IDataSourceRepository, DataSourceRepository>();

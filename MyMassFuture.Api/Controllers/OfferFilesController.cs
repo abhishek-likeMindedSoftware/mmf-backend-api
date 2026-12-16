@@ -44,6 +44,11 @@ public sealed class OfferFilesController : ApiControllerBase
     public async Task<ActionResult> Export([FromQuery] GridExportQuery query, CancellationToken cancellationToken) =>
         FromFile(await _files.ExportFilesAsync(query, cancellationToken));
 
+    /// <summary>The blank upload template (CSV with the column headings and one example row).</summary>
+    [HttpGet("offer-files/template")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    public ActionResult Template() => FromFile(_files.GetTemplate());
+
     /// <summary>Uploads a new version for a term (multipart: <c>file</c>, <c>termCode</c>). The file stays Received until Validate.</summary>
     [HttpPost("offer-files")]
     [Authorize(Policy = PolicyConstants.StaffOperator)]

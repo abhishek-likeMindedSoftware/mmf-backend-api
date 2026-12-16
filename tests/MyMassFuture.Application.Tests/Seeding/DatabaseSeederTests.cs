@@ -107,6 +107,29 @@ public sealed class DatabaseSeederTests : IDisposable
     }
 
     [Fact]
+    public async Task Generated_students_are_records_with_contact_details_and_no_account_by_default()
+    {
+        (await SeedAsync(SeedTestHost.Settings(generatedStudentAccounts: false))).Should().Be(SeedOutcome.Seeded);
+
+        await using var db = _db.NewContext();
+        (await db.Students.CountAsync()).Should().Be(StudentSeed.TotalStudents);
+
+        // Only Maya, Jordan and Lin have accounts; Maya is the one linked student.
+        (await db.AppUserRoles.CountAsync(r => r.Role.Name == RoleConstants.Student)).Should().Be(StudentSeed.PersonaStudents);
+        (await db.Students.CountAsync(s => s.UserId != null)).Should().Be(1);
+        (await db.Students.CountAsync(s => s.LinkStatus == LinkStatus.LinkedByVerification)).Should().Be(1);
+        (await db.Students.CountAsync(s => s.LinkStatus == LinkStatus.Locked)).Should().Be(1);
+        (await db.LinkAttempts.Where(a => a.User.Email != "maya.santos@example.org" && a.User.Email != "lin.chen@example.org").CountAsync()).Should().Be(0);
+        (await db.StudentPreferences.CountAsync()).Should().Be(1);
+
+        // Everyone else can be invited: an email (unique, so it can become their account) and, for most, a phone.
+        var generated = await db.Students.Where(s => s.UserId == null && s.LinkStatus == LinkStatus.NotLinked && s.Email != null).Select(s => s.Email!).ToListAsync();
+        generated.Should().HaveCount(StudentSeed.TotalStudents - StudentSeed.PersonaStudents);
+        generated.Should().OnlyHaveUniqueItems();
+        (await db.Students.CountAsync(s => s.UserId == null && s.MobilePhone != null)).Should().BeGreaterThan(200);
+    }
+
+    [Fact]
     public async Task Seeds_the_personas_with_the_demo_password()
     {
         (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);

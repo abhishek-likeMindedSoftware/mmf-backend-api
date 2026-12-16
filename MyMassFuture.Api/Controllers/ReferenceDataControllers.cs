@@ -59,7 +59,22 @@ public abstract class ReferenceSetControllerBase<TDto> : ApiControllerBase
 }
 
 [Route("api/console/reference/institutions")]
-public sealed class ReferenceInstitutionsController(IReferenceDataService reference) : ReferenceSetControllerBase<InstitutionDto>(reference);
+public sealed class ReferenceInstitutionsController(IReferenceDataService reference, IInstitutionImportService import)
+    : ReferenceSetControllerBase<InstitutionDto>(reference)
+{
+    /// <summary>Adds and updates colleges by code from an .xlsx or .csv file.</summary>
+    [HttpPost("import")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<ActionResult<ApiResponse<SpreadsheetImportResultDto>>> Import(IFormFile? file, CancellationToken cancellationToken) =>
+        await FromUpload(file, (name, length, content) => import.ImportAsync(name, length, content, cancellationToken));
+
+    /// <summary>An empty .xlsx with the column headings the import reads.</summary>
+    [HttpGet("import-template")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public ActionResult ImportTemplate() => FromFile(import.GetTemplate());
+}
 
 [Route("api/console/reference/programs")]
 public sealed class ReferenceProgramsController(IReferenceDataService reference) : ReferenceSetControllerBase<ProgramRefDto>(reference);

@@ -10,18 +10,23 @@ namespace MyMassFuture.Infrastructure.Seeding;
 
 /// <summary>
 /// Step 4 of the seed (adds the rows; the caller saves): the student personas, Ana's guardian access, and the generated
-/// class of 2027 with their portal accounts and link attempts (06-seed-data.md "Personas" and "Volume targets").
+/// class of 2027 (06-seed-data.md "Personas" and "Volume targets"). By default a generated student is a DESE record with an
+/// email and a phone and nothing else: no account, not linked. DHE invites them by email and they register in the portal,
+/// as in production (InvitationService). Only the personas have accounts. With <c>Seed:GeneratedStudentAccounts</c> on
+/// (the service tests), the generated students instead get accounts, link attempts and preferences so that claims,
+/// corrections and work items can be built on them.
 /// Offers come in task B5, claims and work items in B6.
 /// </summary>
 internal sealed class StudentSeed
 {
     public const int GraduationYear = 2027;
     public const int TotalStudents = 400;
+    public const int PersonaStudents = 3;
     public const int LinkedStudents = 310;
     public const int LockedStudents = 6;
     public const int NotLinkedStudents = TotalStudents - LinkedStudents - LockedStudents;
 
-    /// <summary>Not-linked records whose owners have an account and searched twice with details that do not match.</summary>
+    /// <summary>With generated accounts: not-linked records whose owners have an account and searched twice with details that do not match.</summary>
     public const int UnmatchedAccounts = 14;
 
     public const string MayaSasid = "1012345678";
@@ -65,13 +70,15 @@ internal sealed class StudentSeed
     private readonly ReferenceData _reference;
     private readonly Faker _faker;
     private readonly DateTime _now;
+    private readonly bool _withAccounts;
     private readonly HighSchool[] _schools;
     private readonly Dictionary<string, string[]> _streets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string[]> _middleSchools = new(StringComparer.Ordinal);
     private int _generatedCount;
 
-    public StudentSeed(MyMassFutureDbContext db, SeedAccounts accounts, ReferenceData reference, Faker faker, DateTime now)
+    public StudentSeed(MyMassFutureDbContext db, SeedAccounts accounts, ReferenceData reference, Faker faker, DateTime now, bool withAccounts)
     {
+        _withAccounts = withAccounts;
         _db = db;
         _accounts = accounts;
         _reference = reference;
@@ -95,6 +102,22 @@ internal sealed class StudentSeed
     {
         AddPersonas();
 
+        if (_withAccounts)
+        {
+            AddGeneratedWithAccounts();
+            return;
+        }
+
+        // The personas are Maya (linked), Jordan (not linked) and Lin (locked); everyone else only has a record.
+        for (var i = 0; i < TotalStudents - PersonaStudents; i++)
+        {
+            var student = NewRecord(_faker.PickRandom(_schools));
+            student.Email = _accounts.ReserveEmail(student.FirstName, student.LastName);
+        }
+    }
+
+    private void AddGeneratedWithAccounts()
+    {
         // The personas are one linked (Maya), one not linked (Jordan) and one locked (Lin) record.
         for (var i = 0; i < LinkedStudents - 1; i++)
         {
@@ -205,7 +228,7 @@ internal sealed class StudentSeed
 
     // ---------------------------------------------------------------- Generated students
 
-    /// <summary>A DESE record for a member of the class of 2027 at <paramref name="school"/>, not linked.</summary>
+    /// <summary>A DESE record for a member of the class of 2027 at <paramref name="school"/>, not linked and without an account.</summary>
     private Student NewRecord(HighSchool school, string? sasid = null)
     {
         sasid ??= (FirstGeneratedSasid + (long)_generatedCount++ * SasidStep).ToString(System.Globalization.CultureInfo.InvariantCulture);

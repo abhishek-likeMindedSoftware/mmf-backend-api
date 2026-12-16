@@ -1,4 +1,3 @@
-using System.Net.Mail;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
@@ -23,7 +22,7 @@ public sealed class InvitationService : IInvitationService
 {
     public const int MaxPerSend = 100;
     public const int MaxImportRows = 5000;
-    public const long MaxImportBytes = 5 * 1024 * 1024;
+    public const long MaxImportBytes = ImportFile.MaxBytes;
     public const int MaxDateOfBirthAttempts = 5;
 
     public const string AuditInvited = "Staff.InviteStudent";
@@ -73,12 +72,7 @@ public sealed class InvitationService : IInvitationService
     {
         ArgumentNullException.ThrowIfNull(fileName);
         if (!ConsoleCaller.IsStaffOperator(_currentUser)) return ServiceResult<ImportContactsResultDto>.Forbidden();
-        if (!fileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) && !fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
-        {
-            return FileProblem("Choose an .xlsx or .csv file.");
-        }
-
-        if (length is <= 0 or > MaxImportBytes) return FileProblem("The file is empty or larger than 5 MB.");
+        if (ImportFile.Problem(fileName, length) is { } fileProblem) return FileProblem(fileProblem);
 
         List<ContactRow> rows;
         try
@@ -112,7 +106,7 @@ public sealed class InvitationService : IInvitationService
             if (!seenStudents.Add(student.Id)) { Skip("This SASID is in the file more than once."); continue; }
             if (student.UserId is not null) { Skip("Already linked. The student keeps their own contact details."); continue; }
             if (email is null && phone is null) { Skip("No email or phone to import."); continue; }
-            if (email is not null && !IsEmail(email)) { Skip("The email address is not valid."); continue; }
+            if (email is not null && !AccountRules.IsEmail(email, EmailMax)) { Skip("The email address is not valid."); continue; }
             if (phone is { Length: > PhoneMax }) { Skip($"The phone number is longer than {PhoneMax} characters."); continue; }
             if (email is not null && (owners[email].Any(id => id != student.Id) || !seenEmails.Add(email)))
             {
@@ -300,10 +294,6 @@ public sealed class InvitationService : IInvitationService
 
     private static ServiceResult<ImportContactsResultDto> FileProblem(string message) =>
         ServiceResult<ImportContactsResultDto>.ValidationFailed(new Dictionary<string, string[]> { ["file"] = [message] }, message);
-
-    private static bool IsEmail(string value) =>
-        value.Length <= EmailMax && MailAddress.TryCreate(value, out var address) && address.Address == value
-        && address.Host.Contains('.', StringComparison.Ordinal);
 
     private static string Mask(string email)
     {

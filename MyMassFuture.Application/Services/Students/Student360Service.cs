@@ -24,6 +24,7 @@ namespace MyMassFuture.Application.Services.Students;
 public sealed class Student360Service : IStudent360Service
 {
     public const int HistoryPageSize = 50;
+    public const int NotificationLogPageSize = 25;
     public const string AuditEditContact = "Staff.EditContact";
 
     /// <summary>The bound fields Edit contact changes (StudentProfileTabDto.StaffEditableFields).</summary>
@@ -157,6 +158,23 @@ public sealed class Student360Service : IStudent360Service
         await VisibleAsync(studentId, cancellationToken)
             ? ServiceResult<Paged<AuditEntryDto>>.Ok(await _students.GetHistoryAsync(studentId, Math.Max(page, 1), HistoryPageSize, cancellationToken))
             : ServiceResult<Paged<AuditEntryDto>>.NotFound();
+
+    public async Task<ServiceResult<Paged<NotificationLogEntryDto>>> GetNotificationLogAsync(Guid studentId, int page, CancellationToken cancellationToken) =>
+        await VisibleAsync(studentId, cancellationToken)
+            ? ServiceResult<Paged<NotificationLogEntryDto>>.Ok(
+                await _students.GetNotificationLogAsync(studentId, Math.Max(page, 1), NotificationLogPageSize, cancellationToken))
+            : ServiceResult<Paged<NotificationLogEntryDto>>.NotFound();
+
+    public async Task<ServiceResult<NotificationLogDetailDto>> GetNotificationLogEntryAsync(Guid studentId, Guid logId, CancellationToken cancellationToken)
+    {
+        if (!await VisibleAsync(studentId, cancellationToken))
+        {
+            return ServiceResult<NotificationLogDetailDto>.NotFound();
+        }
+
+        var entry = await _students.GetNotificationLogEntryAsync(studentId, logId, cancellationToken);
+        return entry is null ? ServiceResult<NotificationLogDetailDto>.NotFound() : ServiceResult<NotificationLogDetailDto>.Ok(entry);
+    }
 
     public async Task<ServiceResult<StudentProfileTabDto>> UpdateContactAsync(Guid studentId, UpdateStudentContactRequest request, CancellationToken cancellationToken)
     {

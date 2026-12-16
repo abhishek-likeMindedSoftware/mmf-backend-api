@@ -83,6 +83,32 @@ public static class OfferFileLayout
         new(OtherGrantAmount, nameof(AidItem), nameof(AidItem.Amount), FieldTransform.None, false),
     ];
 
+    /// <summary>The download name of the blank upload template.</summary>
+    public const string TemplateFileName = "offer-file-template.csv";
+
+    /// <summary>One example row for the template, by column: a sample figure for each field, not a real student or offer.</summary>
+    public static readonly IReadOnlyDictionary<string, string> TemplateExample = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [Sasid] = "1234567890",
+        [InstitutionCode] = "SSU",
+        [ProgramCode] = string.Empty,
+        [TermCode] = "FALL2027",
+        [OfferType] = "DirectAdmission",
+        [AdditionalStepNote] = string.Empty,
+        [Tuition] = "1200",
+        [MandatoryFees] = "9000",
+        [Housing] = "11000",
+        [Meals] = "4500",
+        [BooksSupplies] = "1000",
+        [Transportation] = "800",
+        [Personal] = "1500",
+        [Pell] = "7000",
+        [MassGrantPlus] = "2500",
+        [InstitutionalGrant] = "1500",
+        [OtherGrantName] = string.Empty,
+        [OtherGrantAmount] = string.Empty,
+    };
+
     private static readonly HashSet<string> ColumnSet = new(Columns, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

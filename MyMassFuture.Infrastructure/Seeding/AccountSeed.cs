@@ -73,6 +73,16 @@ internal sealed class SeedAccounts
         return email;
     }
 
+    /// <summary>
+    /// A <see cref="UniqueEmail"/> kept for a student record that has no account yet, so no later generated account takes it.
+    /// </summary>
+    public string ReserveEmail(string firstName, string lastName)
+    {
+        var email = UniqueEmail(firstName, lastName);
+        _emails.Add(AccountRules.NormalizeEmail(email));
+        return email;
+    }
+
     private AppUser Add(string email, string firstName, string lastName, string role, Institution? institution)
     {
         var normalized = AccountRules.NormalizeEmail(email);

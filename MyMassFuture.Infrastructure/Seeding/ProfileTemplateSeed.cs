@@ -63,7 +63,19 @@ internal static class ProfileTemplateSeed
         };
 
         var firstName = Question("first_name", "First name", ProfileFieldType.ShortText, bound: Policy(nameof(Student.FirstName)));
+        var middleName = Question("middle_name", "Middle name", ProfileFieldType.ShortText, bound: Policy(nameof(Student.MiddleName)));
         var lastName = Question("last_name", "Last name", ProfileFieldType.ShortText, bound: Policy(nameof(Student.LastName)));
+        var suffix = Question("suffix", "Suffix", ProfileFieldType.ShortText, bound: Policy(nameof(Student.Suffix)));
+        var preferredName = Question("preferred_name", "Preferred name", ProfileFieldType.ShortText, bound: Policy(nameof(Student.PreferredName)));
+        var sasid = Question("sasid", "SASID", ProfileFieldType.ShortText, bound: Policy(nameof(Student.Sasid)));
+        var addressLine1 = Question("address_line1", "Street address", ProfileFieldType.ShortText, bound: Policy(nameof(Student.AddressLine1)));
+        var addressLine2 = Question("address_line2", "Apartment or unit", ProfileFieldType.ShortText, bound: Policy(nameof(Student.AddressLine2)));
+        var city = Question("city", "City or town", ProfileFieldType.ShortText, bound: Policy(nameof(Student.City)));
+        var state = Question("state", "State", ProfileFieldType.ShortText, bound: Policy(nameof(Student.State)));
+        var postalCode = Question("postal_code", "ZIP code", ProfileFieldType.ShortText, bound: Policy(nameof(Student.PostalCode)));
+        var smsOptIn = Question("sms_opt_in", "Text message reminders", ProfileFieldType.Toggle, bound: Policy(nameof(Student.SmsOptIn)));
+        var studentLanguage = Question("student_preferred_language", "Preferred language", ProfileFieldType.ShortText,
+            bound: Policy(nameof(Student.PreferredLanguage)), delivered: false);
         var birthDate = Question("date_of_birth", "Date of birth", ProfileFieldType.Date, bound: Policy(nameof(Student.DateOfBirth)));
         var highSchool = Question("high_school", "High school", ProfileFieldType.ShortText, bound: Policy(nameof(Student.HighSchool)));
         var gradYear = Question("graduation_year", "Graduation year", ProfileFieldType.Number, bound: Policy(nameof(Student.GraduationYear)));
@@ -83,7 +95,8 @@ internal static class ProfileTemplateSeed
         var honors = Question("uml_honors_interest", "Are you interested in the Honors College?", ProfileFieldType.YesNo);
         var transcript = Question("final_transcript", "Upload your final transcript", ProfileFieldType.File,
             config: new ProfileQuestionConfig { AcceptedFileTypes = ["pdf"] });
-        db.ProfileQuestions.AddRange(firstName, lastName, birthDate, highSchool, gradYear, email, mobile, firstGen, hasSiblings, siblingCollege,
+        db.ProfileQuestions.AddRange(middleName, suffix, preferredName, sasid, addressLine1, addressLine2, city, state, postalCode, smsOptIn,
+            studentLanguage, firstName, lastName, birthDate, highSchool, gradYear, email, mobile, firstGen, hasSiblings, siblingCollege,
             support, career, contactTime, language, orientation, honors, transcript);
 
         // B7b: one question of each newer type, in the Draft v2 only (the same keys as the console mock).
@@ -128,10 +141,12 @@ internal static class ProfileTemplateSeed
             return section;
         }
 
-        var identity = Section("identity", "Identity", 1, (firstName, true), (lastName, true), (birthDate, true));
+        var identity = Section("identity", "Identity", 1, (firstName, true), (middleName, false), (lastName, true), (suffix, false),
+            (preferredName, false), (birthDate, true));
         identity.Description = "From your school record. Ask for a correction if something is wrong.";
-        var school = Section("school", "School", 2, (highSchool, true), (gradYear, true));
-        var contact = Section("contact", "Contact", 3, (email, true), (mobile, false));
+        var school = Section("school", "School", 2, (highSchool, true), (gradYear, true), (sasid, false));
+        var contact = Section("contact", "Contact", 3, (addressLine1, false), (addressLine2, false), (city, false), (state, false),
+            (postalCode, false), (email, true), (mobile, false), (smsOptIn, false), (studentLanguage, false));
         var about = Section("about_you", "About you", 4, (firstGen, true), (hasSiblings, false), (support, false));
         var siblings = Section("siblings_in_college", "Brothers and sisters in college", 1, (siblingCollege, true));
         siblings.ParentSection = about;

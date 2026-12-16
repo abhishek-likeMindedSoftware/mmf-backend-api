@@ -39,6 +39,15 @@ public interface IDocumentService
     Task<ServiceResult<FileLinkDto>> LinkAsync(Guid documentId, CancellationToken cancellationToken);
 }
 
+/// <summary>Letters filled from the published DOCX templates and kept in the student's Documents.</summary>
+public interface IStudentLetterService
+{
+    Task<ServiceResult<IReadOnlyList<LetterDto>>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>Creates the PDF, saves it to file storage and returns the new document; an older copy of it is removed.</summary>
+    Task<ServiceResult<StudentDocumentDto>> GenerateAsync(GenerateLetterRequest request, CancellationToken cancellationToken);
+}
+
 public interface IMessageService
 {
     Task<ServiceResult<IReadOnlyList<ThreadSummaryDto>>> ListAsync(CancellationToken cancellationToken);

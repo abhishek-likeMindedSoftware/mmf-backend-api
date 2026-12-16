@@ -31,3 +31,38 @@ public sealed record AuditEntryDto(
     string? NewValue,
     string? Reason,
     string CorrelationId);
+
+/// <summary>
+/// One email the app tried to send about a student (Student 360 Notification Log list). <c>ErrorMessage</c> is set when
+/// the provider refused the send. The body is in <see cref="NotificationLogDetailDto"/>.
+/// </summary>
+public sealed record NotificationLogEntryDto(
+    Guid Id,
+    DateTime SentAt,
+    NotificationChannel Channel,
+    string To,
+    string? RecipientName,
+    string Subject,
+    string? TemplateCode,
+    string Provider,
+    NotificationLogStatus Status,
+    string? ErrorMessage);
+
+/// <summary>
+/// One logged email with its body, as sent. Single-use tokens in <c>BodyHtml</c> and <c>LinkUrl</c> are stored as
+/// <c>hidden</c>, so staff never see a working link.
+/// </summary>
+public sealed record NotificationLogDetailDto(
+    Guid Id,
+    DateTime SentAt,
+    NotificationChannel Channel,
+    string To,
+    string? RecipientName,
+    string Subject,
+    string? TemplateCode,
+    string Provider,
+    NotificationLogStatus Status,
+    string? ErrorMessage,
+    string? ProviderMessageId,
+    string? LinkUrl,
+    string BodyHtml);

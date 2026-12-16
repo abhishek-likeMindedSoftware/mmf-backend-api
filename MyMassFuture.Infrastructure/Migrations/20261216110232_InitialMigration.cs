@@ -11,6 +11,13 @@ namespace MyMassFuture.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.CreateSequence<int>(
+                name: "ClaimNumbers");
+
+            migrationBuilder.CreateSequence<int>(
+                name: "WorkItemNumbers",
+                startValue: 1001L);
+
             migrationBuilder.CreateTable(
                 name: "AcknowledgmentTemplates",
                 columns: table => new
@@ -174,6 +181,7 @@ namespace MyMassFuture.Infrastructure.Migrations
                     Title = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
                     FileName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
                     StorageKey = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: false),
+                    PlaceholdersJson = table.Column<string>(type: "nvarchar(max)", nullable: false, defaultValue: "[]"),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
@@ -189,6 +197,7 @@ namespace MyMassFuture.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_DocumentTemplates", x => x.Id);
+                    table.CheckConstraint("CK_DocumentTemplates_PlaceholdersJson_IsJson", "ISJSON([PlaceholdersJson]) = 1");
                 });
 
             migrationBuilder.CreateTable(
@@ -303,7 +312,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                     Slug = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false),
                     Segment = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     Region = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    AddressLine1 = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: true),
+                    AddressLine2 = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: true),
                     City = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false),
+                    State = table.Column<string>(type: "nvarchar(2)", maxLength: 2, nullable: true),
+                    PostalCode = table.Column<string>(type: "nvarchar(10)", maxLength: 10, nullable: true),
                     Latitude = table.Column<decimal>(type: "decimal(9,6)", precision: 9, scale: 6, nullable: false),
                     Longitude = table.Column<decimal>(type: "decimal(9,6)", precision: 9, scale: 6, nullable: false),
                     HousingAvailable = table.Column<bool>(type: "bit", nullable: false),
@@ -313,6 +326,7 @@ namespace MyMassFuture.Infrastructure.Migrations
                     AdmissionsEmail = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: true),
                     AdmissionsPhone = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: true),
                     Overview = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    ImageUrl = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: true),
                     Highlights = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     UndergraduateEnrollment = table.Column<int>(type: "int", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -350,14 +364,14 @@ namespace MyMassFuture.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "LookupValues",
+                name: "LookupCategories",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    Category = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     Code = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
-                    Label = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
-                    TranslationsJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Name = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    Description = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: true),
+                    IsSystem = table.Column<bool>(type: "bit", nullable: false),
                     SortOrder = table.Column<int>(type: "int", nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -370,44 +384,7 @@ namespace MyMassFuture.Infrastructure.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_LookupValues", x => x.Id);
-                    table.CheckConstraint("CK_LookupValues_TranslationsJson_IsJson", "ISJSON([TranslationsJson]) = 1");
-                });
-
-            migrationBuilder.CreateTable(
-                name: "ProfileSections",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    SectionKey = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
-                    Title = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
-                    Description = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    ParentSectionId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    IsRepeatable = table.Column<bool>(type: "bit", nullable: false),
-                    MinEntries = table.Column<int>(type: "int", nullable: true),
-                    MaxEntries = table.Column<int>(type: "int", nullable: true),
-                    RulesJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    TranslationsJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    SortOrder = table.Column<int>(type: "int", nullable: false),
-                    IsActive = table.Column<bool>(type: "bit", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
-                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ProfileSections", x => x.Id);
-                    table.CheckConstraint("CK_ProfileSections_RulesJson_IsJson", "ISJSON([RulesJson]) = 1");
-                    table.CheckConstraint("CK_ProfileSections_TranslationsJson_IsJson", "ISJSON([TranslationsJson]) = 1");
-                    table.ForeignKey(
-                        name: "FK_ProfileSections_ProfileSections_ParentSectionId",
-                        column: x => x.ParentSectionId,
-                        principalTable: "ProfileSections",
-                        principalColumn: "Id");
+                    table.PrimaryKey("PK_LookupCategories", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -561,48 +538,15 @@ namespace MyMassFuture.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "ProfileQuestions",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    QuestionKey = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
-                    Label = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
-                    HelpText = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    Placeholder = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
-                    FieldType = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
-                    ChoiceCategory = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
-                    ConfigJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    BoundFieldPolicyId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    IncludeInDelivery = table.Column<bool>(type: "bit", nullable: false),
-                    TranslationsJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    IsActive = table.Column<bool>(type: "bit", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
-                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ProfileQuestions", x => x.Id);
-                    table.CheckConstraint("CK_ProfileQuestions_ConfigJson_IsJson", "ISJSON([ConfigJson]) = 1");
-                    table.CheckConstraint("CK_ProfileQuestions_TranslationsJson_IsJson", "ISJSON([TranslationsJson]) = 1");
-                    table.ForeignKey(
-                        name: "FK_ProfileQuestions_FieldPolicies_BoundFieldPolicyId",
-                        column: x => x.BoundFieldPolicyId,
-                        principalTable: "FieldPolicies",
-                        principalColumn: "Id");
-                });
-
-            migrationBuilder.CreateTable(
                 name: "AppUsers",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    UserName = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    UserName = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
                     Email = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    FirstName = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
+                    LastName = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
+                    PhoneNumber = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: true),
                     EmailVerifiedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     PasswordHash = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
                     DisplayName = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
@@ -663,6 +607,92 @@ namespace MyMassFuture.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "ProfileQuestions",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    QuestionKey = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
+                    Label = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    HelpText = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    Placeholder = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
+                    FieldType = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    ChoiceCategory = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
+                    ConfigJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    BoundFieldPolicyId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IncludeInDelivery = table.Column<bool>(type: "bit", nullable: false),
+                    TranslationsJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    OwnerInstitutionId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsActive = table.Column<bool>(type: "bit", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ProfileQuestions", x => x.Id);
+                    table.CheckConstraint("CK_ProfileQuestions_ConfigJson_IsJson", "ISJSON([ConfigJson]) = 1");
+                    table.CheckConstraint("CK_ProfileQuestions_TranslationsJson_IsJson", "ISJSON([TranslationsJson]) = 1");
+                    table.ForeignKey(
+                        name: "FK_ProfileQuestions_FieldPolicies_BoundFieldPolicyId",
+                        column: x => x.BoundFieldPolicyId,
+                        principalTable: "FieldPolicies",
+                        principalColumn: "Id");
+                    table.ForeignKey(
+                        name: "FK_ProfileQuestions_Institutions_OwnerInstitutionId",
+                        column: x => x.OwnerInstitutionId,
+                        principalTable: "Institutions",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "ProfileSections",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    SectionKey = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
+                    Title = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    Description = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    ParentSectionId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsRepeatable = table.Column<bool>(type: "bit", nullable: false),
+                    MinEntries = table.Column<int>(type: "int", nullable: true),
+                    MaxEntries = table.Column<int>(type: "int", nullable: true),
+                    RulesJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    TranslationsJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    SortOrder = table.Column<int>(type: "int", nullable: false),
+                    OwnerInstitutionId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsActive = table.Column<bool>(type: "bit", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ProfileSections", x => x.Id);
+                    table.CheckConstraint("CK_ProfileSections_RulesJson_IsJson", "ISJSON([RulesJson]) = 1");
+                    table.CheckConstraint("CK_ProfileSections_TranslationsJson_IsJson", "ISJSON([TranslationsJson]) = 1");
+                    table.ForeignKey(
+                        name: "FK_ProfileSections_Institutions_OwnerInstitutionId",
+                        column: x => x.OwnerInstitutionId,
+                        principalTable: "Institutions",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_ProfileSections_ProfileSections_ParentSectionId",
+                        column: x => x.ParentSectionId,
+                        principalTable: "ProfileSections",
+                        principalColumn: "Id");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Programs",
                 columns: table => new
                 {
@@ -700,6 +730,37 @@ namespace MyMassFuture.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "LookupValues",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    LookupCategoryId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Code = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    Label = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    TranslationsJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    SortOrder = table.Column<int>(type: "int", nullable: false),
+                    IsActive = table.Column<bool>(type: "bit", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_LookupValues", x => x.Id);
+                    table.CheckConstraint("CK_LookupValues_TranslationsJson_IsJson", "ISJSON([TranslationsJson]) = 1");
+                    table.ForeignKey(
+                        name: "FK_LookupValues_LookupCategories_LookupCategoryId",
+                        column: x => x.LookupCategoryId,
+                        principalTable: "LookupCategories",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "OfferFiles",
                 columns: table => new
                 {
@@ -718,6 +779,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                     ReceivedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     ValidatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     PublishedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    OffersCreated = table.Column<int>(type: "int", nullable: false),
+                    OffersUpdated = table.Column<int>(type: "int", nullable: false),
+                    OffersSuperseded = table.Column<int>(type: "int", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
@@ -774,43 +838,6 @@ namespace MyMassFuture.Infrastructure.Migrations
                         column: x => x.TermId,
                         principalTable: "Terms",
                         principalColumn: "Id");
-                });
-
-            migrationBuilder.CreateTable(
-                name: "ProfileSectionQuestions",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    SectionId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    QuestionId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    SortOrder = table.Column<int>(type: "int", nullable: false),
-                    IsRequired = table.Column<bool>(type: "bit", nullable: false),
-                    RulesJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    IsActive = table.Column<bool>(type: "bit", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
-                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ProfileSectionQuestions", x => x.Id);
-                    table.CheckConstraint("CK_ProfileSectionQuestions_RulesJson_IsJson", "ISJSON([RulesJson]) = 1");
-                    table.ForeignKey(
-                        name: "FK_ProfileSectionQuestions_ProfileQuestions_QuestionId",
-                        column: x => x.QuestionId,
-                        principalTable: "ProfileQuestions",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_ProfileSectionQuestions_ProfileSections_SectionId",
-                        column: x => x.SectionId,
-                        principalTable: "ProfileSections",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -1020,6 +1047,43 @@ namespace MyMassFuture.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "ProfileSectionQuestions",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    SectionId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    QuestionId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    SortOrder = table.Column<int>(type: "int", nullable: false),
+                    IsRequired = table.Column<bool>(type: "bit", nullable: false),
+                    RulesJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    IsActive = table.Column<bool>(type: "bit", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ProfileSectionQuestions", x => x.Id);
+                    table.CheckConstraint("CK_ProfileSectionQuestions_RulesJson_IsJson", "ISJSON([RulesJson]) = 1");
+                    table.ForeignKey(
+                        name: "FK_ProfileSectionQuestions_ProfileQuestions_QuestionId",
+                        column: x => x.QuestionId,
+                        principalTable: "ProfileQuestions",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_ProfileSectionQuestions_ProfileSections_SectionId",
+                        column: x => x.SectionId,
+                        principalTable: "ProfileSections",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "ProfileTemplateSections",
                 columns: table => new
                 {
@@ -1109,6 +1173,7 @@ namespace MyMassFuture.Infrastructure.Migrations
                     ExpiresAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     AcceptedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     RevokedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    LastOpenedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
@@ -1169,6 +1234,43 @@ namespace MyMassFuture.Infrastructure.Migrations
                     table.ForeignKey(
                         name: "FK_LinkAttempts_Students_CandidateStudentId",
                         column: x => x.CandidateStudentId,
+                        principalTable: "Students",
+                        principalColumn: "Id");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "NotificationLogs",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Channel = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    To = table.Column<string>(type: "nvarchar(254)", maxLength: 254, nullable: false),
+                    RecipientUserId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    RecipientName = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: true),
+                    StudentId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    Subject = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    Body = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    LinkUrl = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    TemplateCode = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: true),
+                    Provider = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    ErrorMessage = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
+                    ProviderMessageId = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: true),
+                    SentAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_NotificationLogs", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_NotificationLogs_Students_StudentId",
+                        column: x => x.StudentId,
                         principalTable: "Students",
                         principalColumn: "Id");
                 });
@@ -1249,6 +1351,67 @@ namespace MyMassFuture.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "OutboxMessages",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Channel = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    To = table.Column<string>(type: "nvarchar(254)", maxLength: 254, nullable: false),
+                    Subject = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                    Body = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    TemplateCode = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: true),
+                    StudentId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    SentAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OutboxMessages", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_OutboxMessages_Students_StudentId",
+                        column: x => x.StudentId,
+                        principalTable: "Students",
+                        principalColumn: "Id");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "StudentInvitations",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    StudentId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Email = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    TokenHash = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    ExpiresAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    AcceptedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    RevokedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    FailedAttempts = table.Column<int>(type: "int", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_StudentInvitations", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_StudentInvitations_Students_StudentId",
+                        column: x => x.StudentId,
+                        principalTable: "Students",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "StudentPreferences",
                 columns: table => new
                 {
@@ -1257,6 +1420,7 @@ namespace MyMassFuture.Infrastructure.Migrations
                     Priority1Code = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
                     Priority2Code = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
                     Priority3Code = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
+                    RegionsCsv = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: true),
                     HousingInterest = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     OnboardingStep = table.Column<int>(type: "int", nullable: false),
                     OnboardingCompletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
@@ -1641,7 +1805,16 @@ namespace MyMassFuture.Infrastructure.Migrations
                     TermId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Status = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     CurrentStep = table.Column<int>(type: "int", nullable: false),
+                    ProgramUndecided = table.Column<bool>(type: "bit", nullable: false),
                     HousingInterest = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
+                    AccommodationFlag = table.Column<bool>(type: "bit", nullable: false),
+                    LlcInterest = table.Column<bool>(type: "bit", nullable: false),
+                    TypedName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                    ContactEmail = table.Column<string>(type: "nvarchar(254)", maxLength: 254, nullable: true),
+                    ContactMobilePhone = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: true),
+                    ContactSmsOptIn = table.Column<bool>(type: "bit", nullable: false),
+                    ClaimFormTemplateId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    ClaimFormVersion = table.Column<int>(type: "int", nullable: true),
                     ConfirmedProfileAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     ConfirmedContactAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     ConfirmedClaimQuestionsAt = table.Column<DateTime>(type: "datetime2", nullable: true),
@@ -1670,6 +1843,12 @@ namespace MyMassFuture.Infrastructure.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
+                        name: "FK_Claims_ProfileTemplates_ClaimFormTemplateId",
+                        column: x => x.ClaimFormTemplateId,
+                        principalTable: "ProfileTemplates",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
                         name: "FK_Claims_Programs_ProgramId",
                         column: x => x.ProgramId,
                         principalTable: "Programs",
@@ -1689,6 +1868,54 @@ namespace MyMassFuture.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "ConsentRequests",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ClaimId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    GuardianAccessId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ConsentTemplateId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    TemplateVersion = table.Column<int>(type: "int", nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    TokenHash = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    RequestedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    ExpiresAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    RespondedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    TypedName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: true),
+                    IpAddress = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: true),
+                    UserAgent = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: true),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "bit", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedById = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ConsentRequests", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_ConsentRequests_Claims_ClaimId",
+                        column: x => x.ClaimId,
+                        principalTable: "Claims",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_ConsentRequests_ConsentTemplates_ConsentTemplateId",
+                        column: x => x.ConsentTemplateId,
+                        principalTable: "ConsentTemplates",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_ConsentRequests_GuardianAccesses_GuardianAccessId",
+                        column: x => x.GuardianAccessId,
+                        principalTable: "GuardianAccesses",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Deliveries",
                 columns: table => new
                 {
@@ -1696,6 +1923,7 @@ namespace MyMassFuture.Infrastructure.Migrations
                     ClaimId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     InstitutionId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     ChannelId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Action = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     Status = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     AttemptCount = table.Column<int>(type: "int", nullable: false),
                     LastAttemptAt = table.Column<DateTime>(type: "datetime2", nullable: true),
@@ -2326,6 +2554,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                 columns: new[] { "StudentId", "OccurredAt" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_Claims_ClaimFormTemplateId",
+                table: "Claims",
+                column: "ClaimFormTemplateId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Claims_ClaimNumber",
                 table: "Claims",
                 column: "ClaimNumber",
@@ -2358,6 +2591,30 @@ namespace MyMassFuture.Infrastructure.Migrations
                 column: "StudentId",
                 unique: true,
                 filter: "([Status] IN ('Draft', 'Submitted', 'Delivered', 'Acknowledged')) AND [IsDeleted] = 0");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ConsentRequests_ClaimId_GuardianAccessId",
+                table: "ConsentRequests",
+                columns: new[] { "ClaimId", "GuardianAccessId" },
+                unique: true,
+                filter: "([IsDeleted] = 0 AND [Status] = 'Requested') AND [IsDeleted] = 0");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ConsentRequests_ConsentTemplateId",
+                table: "ConsentRequests",
+                column: "ConsentTemplateId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ConsentRequests_GuardianAccessId",
+                table: "ConsentRequests",
+                column: "GuardianAccessId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ConsentRequests_TokenHash",
+                table: "ConsentRequests",
+                column: "TokenHash",
+                unique: true,
+                filter: "[IsDeleted] = 0");
 
             migrationBuilder.CreateIndex(
                 name: "UX_ConsentTemplates_Draft",
@@ -2574,9 +2831,16 @@ namespace MyMassFuture.Infrastructure.Migrations
                 column: "UserId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_LookupValues_Category_Code",
+                name: "IX_LookupCategories_Code",
+                table: "LookupCategories",
+                column: "Code",
+                unique: true,
+                filter: "[IsDeleted] = 0");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_LookupValues_LookupCategoryId_Code",
                 table: "LookupValues",
-                columns: new[] { "Category", "Code" },
+                columns: new[] { "LookupCategoryId", "Code" },
                 unique: true,
                 filter: "[IsDeleted] = 0");
 
@@ -2604,6 +2868,21 @@ namespace MyMassFuture.Infrastructure.Migrations
                 name: "IX_MessageThreads_StudentId",
                 table: "MessageThreads",
                 column: "StudentId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_NotificationLogs_SentAt",
+                table: "NotificationLogs",
+                column: "SentAt");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_NotificationLogs_StudentId",
+                table: "NotificationLogs",
+                column: "StudentId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_NotificationLogs_To_SentAt",
+                table: "NotificationLogs",
+                columns: new[] { "To", "SentAt" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_NotificationPreferences_StudentId_Type",
@@ -2720,6 +2999,16 @@ namespace MyMassFuture.Infrastructure.Migrations
                 column: "StudentId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_OutboxMessages_SentAt",
+                table: "OutboxMessages",
+                column: "SentAt");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OutboxMessages_StudentId",
+                table: "OutboxMessages",
+                column: "StudentId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_ProfileAnswers_ClaimId",
                 table: "ProfileAnswers",
                 column: "ClaimId");
@@ -2752,6 +3041,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                 columns: new[] { "StudentId", "ClaimId" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_ProfileChangeRequests_Status_CreatedAt",
+                table: "ProfileChangeRequests",
+                columns: new[] { "Status", "CreatedAt" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_ProfileChangeRequests_StudentId_FieldName_Status",
                 table: "ProfileChangeRequests",
                 columns: new[] { "StudentId", "FieldName", "Status" });
@@ -2772,6 +3066,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                 column: "BoundFieldPolicyId",
                 unique: true,
                 filter: "([BoundFieldPolicyId] IS NOT NULL) AND [IsDeleted] = 0");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ProfileQuestions_OwnerInstitutionId",
+                table: "ProfileQuestions",
+                column: "OwnerInstitutionId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_ProfileQuestions_QuestionKey",
@@ -2811,6 +3110,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                 columns: new[] { "SectionId", "QuestionId" },
                 unique: true,
                 filter: "[IsDeleted] = 0");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ProfileSections_OwnerInstitutionId",
+                table: "ProfileSections",
+                column: "OwnerInstitutionId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_ProfileSections_ParentSectionId",
@@ -2939,6 +3243,18 @@ namespace MyMassFuture.Infrastructure.Migrations
                 column: "StudentPreferenceId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_StudentInvitations_StudentId",
+                table: "StudentInvitations",
+                column: "StudentId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_StudentInvitations_TokenHash",
+                table: "StudentInvitations",
+                column: "TokenHash",
+                unique: true,
+                filter: "([IsDeleted] = 0) AND [IsDeleted] = 0");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_StudentPreferences_StudentId",
                 table: "StudentPreferences",
                 column: "StudentId",
@@ -2979,7 +3295,9 @@ namespace MyMassFuture.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_StudentTasks_DocumentRequestId",
                 table: "StudentTasks",
-                column: "DocumentRequestId");
+                column: "DocumentRequestId",
+                unique: true,
+                filter: "([DocumentRequestId] IS NOT NULL AND [IsDeleted] = 0) AND [IsDeleted] = 0");
 
             migrationBuilder.CreateIndex(
                 name: "IX_StudentTasks_InstitutionId",
@@ -2987,9 +3305,11 @@ namespace MyMassFuture.Infrastructure.Migrations
                 column: "InstitutionId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_StudentTasks_StudentId",
+                name: "IX_StudentTasks_StudentId_TaskTemplateId",
                 table: "StudentTasks",
-                column: "StudentId");
+                columns: new[] { "StudentId", "TaskTemplateId" },
+                unique: true,
+                filter: "([DocumentRequestId] IS NULL AND [IsDeleted] = 0) AND [IsDeleted] = 0");
 
             migrationBuilder.CreateIndex(
                 name: "IX_StudentTasks_TaskTemplateId",
@@ -3131,12 +3451,14 @@ namespace MyMassFuture.Infrastructure.Migrations
                 principalTable: "Offers",
                 principalColumn: "Id");
 
-            migrationBuilder.Sql(@"CREATE TRIGGER [dbo].[TR_AuditLogs_InsertOnly] ON [dbo].[AuditLogs]
+            migrationBuilder.Sql(@"
+CREATE TRIGGER [dbo].[TR_AuditLogs_InsertOnly]
+ON [dbo].[AuditLogs]
 INSTEAD OF UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    THROW 51000, 'AuditLog is insert-only: audit rows cannot be changed or deleted.', 1;
+    THROW 50001, 'AuditLogs is insert-only: rows cannot be updated or deleted.', 1;
 END");
         }
 
@@ -3155,7 +3477,7 @@ END");
 
             migrationBuilder.DropTable(
                 name: "AppUserRoles");
-
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS [dbo].[TR_AuditLogs_InsertOnly]");
             migrationBuilder.DropTable(
                 name: "AuditLogs");
 
@@ -3170,6 +3492,9 @@ END");
 
             migrationBuilder.DropTable(
                 name: "ClaimEvents");
+
+            migrationBuilder.DropTable(
+                name: "ConsentRequests");
 
             migrationBuilder.DropTable(
                 name: "ContentBlocks");
@@ -3187,9 +3512,6 @@ END");
                 name: "FieldMappings");
 
             migrationBuilder.DropTable(
-                name: "GuardianAccesses");
-
-            migrationBuilder.DropTable(
                 name: "IdentityQuestions");
 
             migrationBuilder.DropTable(
@@ -3202,6 +3524,9 @@ END");
                 name: "MessageAttachments");
 
             migrationBuilder.DropTable(
+                name: "NotificationLogs");
+
+            migrationBuilder.DropTable(
                 name: "NotificationPreferences");
 
             migrationBuilder.DropTable(
@@ -3212,6 +3537,9 @@ END");
 
             migrationBuilder.DropTable(
                 name: "OfferStudentActions");
+
+            migrationBuilder.DropTable(
+                name: "OutboxMessages");
 
             migrationBuilder.DropTable(
                 name: "ProfileAnswers");
@@ -3241,6 +3569,9 @@ END");
                 name: "StudentInterestAreas");
 
             migrationBuilder.DropTable(
+                name: "StudentInvitations");
+
+            migrationBuilder.DropTable(
                 name: "StudentTasks");
 
             migrationBuilder.DropTable(
@@ -3253,10 +3584,16 @@ END");
                 name: "ConsentTemplates");
 
             migrationBuilder.DropTable(
+                name: "GuardianAccesses");
+
+            migrationBuilder.DropTable(
                 name: "Deliveries");
 
             migrationBuilder.DropTable(
                 name: "DataSources");
+
+            migrationBuilder.DropTable(
+                name: "LookupCategories");
 
             migrationBuilder.DropTable(
                 name: "Messages");
@@ -3275,9 +3612,6 @@ END");
 
             migrationBuilder.DropTable(
                 name: "ProfileQuestions");
-
-            migrationBuilder.DropTable(
-                name: "ProfileTemplates");
 
             migrationBuilder.DropTable(
                 name: "StudentPreferences");
@@ -3305,6 +3639,9 @@ END");
 
             migrationBuilder.DropTable(
                 name: "FieldPolicies");
+
+            migrationBuilder.DropTable(
+                name: "ProfileTemplates");
 
             migrationBuilder.DropTable(
                 name: "Offers");
@@ -3336,7 +3673,11 @@ END");
             migrationBuilder.DropTable(
                 name: "Institutions");
 
-            migrationBuilder.Sql("DROP TRIGGER IF EXISTS [dbo].[TR_AuditLogs_InsertOnly];");
+            migrationBuilder.DropSequence(
+                name: "ClaimNumbers");
+
+            migrationBuilder.DropSequence(
+                name: "WorkItemNumbers");
         }
     }
 }

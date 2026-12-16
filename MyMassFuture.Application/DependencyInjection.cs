@@ -26,6 +26,8 @@ public static class DependencyInjection
         services.AddScoped<IEmailComposer, EmailComposer>();
         services.AddScoped<IStudentEmails, StudentEmails>();
         services.AddScoped<IInvitationService, Services.Students.InvitationService>();
+        services.AddScoped<IStudentImportService, Services.Students.StudentImportService>();
+        services.AddScoped<IInstitutionImportService, Services.Reference.InstitutionImportService>();
 
         // Profile templates (B7a).
         services.AddScoped<IProfileTemplateService, Services.Profiles.ProfileTemplateService>();
@@ -72,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<IPortalHomeService, Services.Records.PortalHomeService>();
         services.AddScoped<ITaskService, Services.Records.TaskService>();
         services.AddScoped<IDocumentService, Services.Records.DocumentService>();
+        services.AddScoped<IStudentLetterService, Services.Records.StudentLetterService>();
         services.AddScoped<IMessageService, Services.Records.MessageService>();
         services.AddScoped<IConsoleMessageService, Services.Records.ConsoleMessageService>();
         services.AddScoped<IConsoleDocumentService, Services.Records.ConsoleDocumentService>();

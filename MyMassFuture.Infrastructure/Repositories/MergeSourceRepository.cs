@@ -8,7 +8,7 @@ using MyMassFuture.Shared.Enums;
 namespace MyMassFuture.Infrastructure.Repositories;
 
 /// <inheritdoc cref="IMergeSourceRepository"/>
-/// <remarks>Three projected, untracked reads: the student, the latest claim (acknowledgments and consents split), and one offer.</remarks>
+/// <remarks>Projected, untracked reads: the student, one claim (acknowledgments and consents split), and one offer.</remarks>
 public sealed class MergeSourceRepository : IMergeSourceRepository
 {
     private readonly MyMassFutureDbContext _db;
@@ -21,8 +21,38 @@ public sealed class MergeSourceRepository : IMergeSourceRepository
     public async Task<MergeSource?> GetByEmailAsync(string email, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
-        var student = await _db.Students.AsNoTracking()
+        var studentId = await _db.Students.AsNoTracking()
             .Where(s => s.User != null && s.User.Email == email)
+            .Select(s => (Guid?)s.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        return studentId is { } id ? await ReadAsync(id, null, null, cancellationToken) : null;
+    }
+
+    public Task<MergeSource?> GetForStudentAsync(Guid studentId, Guid? claimId, Guid? offerId, CancellationToken cancellationToken) =>
+        ReadAsync(studentId, claimId, offerId, cancellationToken);
+
+    public async Task<LetterSubjects> GetLetterSubjectsAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        var language = await _db.Students.AsNoTracking().Where(s => s.Id == studentId)
+            .Select(s => s.PreferredLanguage).FirstOrDefaultAsync(cancellationToken);
+        var claims = await _db.Claims.AsNoTracking()
+            .Where(c => c.StudentId == studentId && c.SubmittedAt != null)
+            .OrderByDescending(c => c.CreatedAt)
+            .Select(c => new LetterClaim(c.Id, c.ClaimNumber, c.Institution.Name, c.Status))
+            .ToListAsync(cancellationToken);
+        var offers = await _db.Offers.AsNoTracking()
+            .Where(o => o.StudentId == studentId && (o.Status == OfferStatus.Available || o.Status == OfferStatus.Claimed))
+            .OrderBy(o => o.Institution.Name).ThenBy(o => o.Id)
+            .Select(o => new LetterOffer(o.Id, o.Institution.Name, o.Program != null ? o.Program.Name : null))
+            .ToListAsync(cancellationToken);
+        return new LetterSubjects(language ?? "en", claims, offers);
+    }
+
+    /// <summary>With neither id: the latest claim and its offer, else the first live offer by college name.</summary>
+    private async Task<MergeSource?> ReadAsync(Guid studentId, Guid? claimId, Guid? offerId, CancellationToken cancellationToken)
+    {
+        var student = await _db.Students.AsNoTracking()
+            .Where(s => s.Id == studentId)
             .Select(s => new { s.Id, s.FirstName, s.MiddleName, s.LastName, s.Suffix, s.PreferredName, s.Sasid })
             .FirstOrDefaultAsync(cancellationToken);
         if (student is null)
@@ -30,8 +60,9 @@ public sealed class MergeSourceRepository : IMergeSourceRepository
             return null;
         }
 
-        var claim = await _db.Claims.AsNoTracking()
-            .Where(c => c.StudentId == student.Id)
+        var claims = _db.Claims.AsNoTracking().Where(c => c.StudentId == student.Id);
+        claims = claimId is { } wanted ? claims.Where(c => c.Id == wanted) : claims;
+        var claim = offerId is not null ? null : await claims
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new
             {
@@ -60,7 +91,14 @@ public sealed class MergeSourceRepository : IMergeSourceRepository
 
         // The offer of the latest claim, otherwise the student's first live offer by college name.
         var offers = _db.Offers.AsNoTracking().Where(o => o.StudentId == student.Id);
-        offers = claim is not null
+        if (claimId is not null && claim is null)
+        {
+            return null;
+        }
+
+        offers = offerId is { } chosen
+            ? offers.Where(o => o.Id == chosen)
+            : claim is not null
             ? offers.Where(o => o.Id == claim.OfferId)
             : offers.Where(o => o.Status != OfferStatus.Superseded).OrderBy(o => o.Institution.Name).ThenBy(o => o.Id);
         var offer = await offers
@@ -87,6 +125,10 @@ public sealed class MergeSourceRepository : IMergeSourceRepository
                         o.Cost.IsSampleFigure),
                 o.AidItems.OrderByDescending(a => a.Amount).ThenBy(a => a.Name).Select(a => new MergeAid(a.Name, a.Amount)).ToList()))
             .FirstOrDefaultAsync(cancellationToken);
+        if (offerId is not null && offer is null)
+        {
+            return null;
+        }
 
         return new MergeSource(
             student.FirstName, student.MiddleName, student.LastName, student.Suffix, student.PreferredName, student.Sasid, offer, claim?.Merge);

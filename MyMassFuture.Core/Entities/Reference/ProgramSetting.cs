@@ -13,7 +13,8 @@ public class ProgramSetting : BaseEntity
     public int FindRecordMaxAttempts { get; set; } = 2;
     public int IdentityQuestionsPerSet { get; set; } = 3;
     public int IdentityMaxFailedSets { get; set; } = 3;
-    public int InviteExpiryDays { get; set; } = 14;
+    /// <summary>Days an unused invitation link (student link invitations and guardian invites) works.</summary>
+    public int InviteExpiryDays { get; set; } = 90;
     public int DeliveryMaxAttempts { get; set; } = 5;
     public int UploadMaxMegabytes { get; set; } = 10;
 

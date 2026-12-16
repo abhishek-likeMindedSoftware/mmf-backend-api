@@ -50,6 +50,21 @@ public abstract class ApiControllerBase : ControllerBase
         return result.Success && result.Data is { } file ? File(file.Content, file.ContentType, file.FileName) : Failure(result);
     }
 
+    /// <summary>
+    /// Hands an uploaded spreadsheet to <paramref name="import"/> (file name, length, content), or fails with 400 when no file was sent.
+    /// </summary>
+    protected async Task<ActionResult<ApiResponse<T>>> FromUpload<T>(IFormFile? file, Func<string, long, Stream, Task<ServiceResult<T>>> import)
+    {
+        ArgumentNullException.ThrowIfNull(import);
+        if (file is null)
+        {
+            return FromResult(ServiceResult<T>.ValidationFailed(new Dictionary<string, string[]> { ["file"] = ["Choose a file."] }));
+        }
+
+        await using var content = file.OpenReadStream();
+        return FromResult(await import(file.FileName, file.Length, content));
+    }
+
     internal static ObjectResult Failure(ServiceResult result)
     {
         if (result.Errors is not null)

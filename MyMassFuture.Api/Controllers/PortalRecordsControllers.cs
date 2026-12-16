@@ -111,6 +111,26 @@ public sealed class DocumentsController : ApiControllerBase
         FromResult(await _documents.LinkAsync(id, cancellationToken));
 }
 
+/// <summary>Letters the student generates from the published document templates.</summary>
+[Route("api/portal/letters")]
+[Authorize(Policy = PolicyConstants.LinkedStudent)]
+public sealed class LettersController : ApiControllerBase
+{
+    private readonly IStudentLetterService _letters;
+
+    public LettersController(IStudentLetterService letters)
+    {
+        _letters = letters;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<LetterDto>>>> List(CancellationToken cancellationToken) => FromResult(await _letters.ListAsync(cancellationToken));
+
+    [HttpPost]
+    public async Task<ActionResult<ApiResponse<StudentDocumentDto>>> Generate([FromBody] GenerateLetterRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _letters.GenerateAsync(request, cancellationToken), System.Net.HttpStatusCode.Created);
+}
+
 /// <summary>The student's conversations with DHE and the colleges.</summary>
 [Route("api/portal/threads")]
 [Authorize(Policy = PolicyConstants.LinkedStudent)]

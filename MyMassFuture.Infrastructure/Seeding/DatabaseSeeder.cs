@@ -279,7 +279,7 @@ public sealed class DatabaseSeeder
 
         var accounts = new SeedAccounts(_db, _passwordHasher, demoPassword, now);
         AccountSeed.Add(accounts, reference, faker);
-        new StudentSeed(_db, accounts, reference, faker, now).Add();
+        new StudentSeed(_db, accounts, reference, faker, now, _settings.GeneratedStudentAccounts).Add();
         await SaveAsync(cancellationToken);
 
         await ProfileTemplateSeed.AddAsync(_db, now, cancellationToken);

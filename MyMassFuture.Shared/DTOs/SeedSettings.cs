@@ -24,6 +24,14 @@ public sealed class SeedSettings
     /// </summary>
     public bool DemoDeliveries { get; set; } = true;
 
+    /// <summary>
+    /// Off by default: a generated student is only a record with an email and a phone, not linked and with no account, and
+    /// registers in the portal after DHE invites them. When on, the 330 generated linked, locked and unmatched students get
+    /// accounts, link attempts and preferences, so the seed can build claims, corrections and work items on them. The service
+    /// tests turn it on; no environment should.
+    /// </summary>
+    public bool GeneratedStudentAccounts { get; set; }
+
     /// <summary>The password of every persona account. From user secrets or the key vault only, never appsettings.</summary>
     public string? DemoPassword { get; set; }
 }
