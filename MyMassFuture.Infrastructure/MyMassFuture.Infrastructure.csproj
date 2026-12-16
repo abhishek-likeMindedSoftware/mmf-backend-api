@@ -16,11 +16,6 @@
     <PackageReference Include="Azure.Storage.Blobs" Version="12.24.0" />
     <!-- Generated demo students for the seed (06-seed-data.md), with a fixed random seed. -->
     <PackageReference Include="Bogus" Version="35.6.5" />
-    <!-- DOCX templates filled and exported to PDF (MASTER_PLAN.md section 10.1); the same versions as axcces-manager.
-         The DevExpress feed key and license key stay in each developer's user-level config, never in the repo. -->
-    <PackageReference Include="DevExpress.Document.Processor" Version="25.2.7" />
-    <PackageReference Include="DevExpress.Drawing.Skia" Version="25.2.7" />
-    <PackageReference Include="DevExpress.Pdf.SkiaRenderer" Version="25.2.7" />
   </ItemGroup>
 
   <ItemGroup>

@@ -93,9 +93,9 @@ public static class DependencyInjection
                 : ActivatorUtilities.CreateInstance<LocalFileStorage>(sp);
         });
 
-        // DOCX document templates and their DevExpress rendering (MASTER_PLAN.md section 10.1).
+        // DOCX document templates and their rendering (MASTER_PLAN.md section 10.1). DevExpress is out of the build for now, so PDF export is off.
         services.AddScoped<IDocumentTemplateRepository, DocumentTemplateRepository>();
-        services.TryAddSingleton<IDocumentRenderer, DevExpressDocumentRenderer>();
+        services.TryAddSingleton<IDocumentRenderer, OpenXmlDocumentRenderer>();
 
         // Email: Email:Provider picks Pickup or SendGrid (EmailSettings is validated at start). With demo features on
         // (Development and Demo) a sent email is also kept for the console Outbox; every attempt is written to NotificationLog.
