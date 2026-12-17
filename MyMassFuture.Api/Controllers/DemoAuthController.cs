@@ -2,10 +2,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using MyMassFuture.Api.Extensions;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Models.Auth;
 using MyMassFuture.Core.Models;
+using MyMassFuture.Shared.DTOs;
 using MyMassFuture.Shared.DTOs.Auth;
 
 namespace MyMassFuture.Api.Controllers;
@@ -19,7 +21,8 @@ public sealed class DemoAuthController : AuthControllerBase
 {
     private readonly IDemoAuthService _demoAuthService;
 
-    public DemoAuthController(IDemoAuthService demoAuthService)
+    public DemoAuthController(IDemoAuthService demoAuthService, IOptions<AuthSettings> authOptions)
+        : base(authOptions)
     {
         _demoAuthService = demoAuthService;
     }

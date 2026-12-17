@@ -251,3 +251,57 @@ public sealed class DemoOffTests : IClassFixture<DemoOffApiFactory>
         patterns.Should().NotContain(p => p.StartsWith("api/auth/demo", StringComparison.Ordinal));
     }
 }
+
+/// <summary>
+/// <c>Auth:CrossSiteCookies</c> (MASTER_PLAN.md section 5.2): when the front ends and the API are on different sites, the
+/// refresh cookie is SameSite=None and Partitioned, still HttpOnly and Secure, and it is cleared in the same form.
+/// </summary>
+public sealed class CrossSiteCookieTests : IClassFixture<CrossSiteCookiesApiFactory>
+{
+    private readonly CrossSiteCookiesApiFactory _factory;
+
+    public CrossSiteCookieTests(CrossSiteCookiesApiFactory factory)
+    {
+        _factory = factory;
+    }
+
+    [Fact]
+    public async Task Console_login_refresh_and_logout_use_a_partitioned_cross_site_cookie()
+    {
+        await _factory.SeedAsync(s => s.AddUser("crosssite.analyst@example.org", RoleConstants.OperationsAnalyst));
+        var client = _factory.CreateClient();
+
+        var login = await client.PostAsJsonAsync("/api/auth/console/login", new { userNameOrEmail = "crosssite.analyst@example.org", password = AccountSeeder.Password });
+        login.StatusCode.Should().Be(HttpStatusCode.OK);
+        var issued = CrossSiteCookie(login);
+        issued.Path.ToString().Should().Be(RefreshCookies.Path);
+
+        using var refreshRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh") { Content = JsonContent.Create(new { app = "console" }) };
+        refreshRequest.Headers.Add("Cookie", $"{RefreshCookies.ConsoleName}={issued.Value}");
+        var refresh = await client.SendAsync(refreshRequest);
+        refresh.StatusCode.Should().Be(HttpStatusCode.OK);
+        var rotated = CrossSiteCookie(refresh);
+        rotated.Value.ToString().Should().NotBe(issued.Value.ToString());
+
+        using var body = JsonDocument.Parse(await refresh.Content.ReadAsStringAsync());
+        using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout") { Content = JsonContent.Create(new { app = "console" }) };
+        logout.Headers.Authorization = new AuthenticationHeaderValue("Bearer", body.RootElement.GetProperty("data").GetProperty("accessToken").GetString());
+        logout.Headers.Add("Cookie", $"{RefreshCookies.ConsoleName}={rotated.Value}");
+        var loggedOut = await client.SendAsync(logout);
+        loggedOut.StatusCode.Should().Be(HttpStatusCode.OK);
+        CrossSiteCookie(loggedOut).Expires.Should().BeBefore(DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>The console refresh cookie in the response, checked for the cross-site attributes.</summary>
+    private static SetCookieHeaderValue CrossSiteCookie(HttpResponseMessage response)
+    {
+        var raw = response.Headers.GetValues("Set-Cookie").Single(v => v.StartsWith($"{RefreshCookies.ConsoleName}=", StringComparison.Ordinal));
+        raw.Split(';').Select(a => a.Trim()).Should().Contain(a => a.Equals("Partitioned", StringComparison.OrdinalIgnoreCase));
+
+        var cookie = SetCookieHeaderValue.Parse(raw);
+        cookie.SameSite.Should().Be(Microsoft.Net.Http.Headers.SameSiteMode.None);
+        cookie.HttpOnly.Should().BeTrue();
+        cookie.Secure.Should().BeTrue();
+        return cookie;
+    }
+}

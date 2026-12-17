@@ -25,10 +25,16 @@ public interface IContentService
     Task<ServiceResult<ContentDetailDto>> UpdateAsync(string type, Guid id, UpdateContentRequest request, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Adds a new item as a version 1 draft (acknowledgments only; VALIDATION_FAILED, CONTENT_KEY_EXISTS, CONTENT_MERGE_FIELD_UNKNOWN).
-    /// Students see it once it is published.
+    /// Adds a new item as a version 1 draft (acknowledgments, and email templates for a system code in a language it does not
+    /// have yet; VALIDATION_FAILED, CONTENT_KEY_EXISTS, CONTENT_MERGE_FIELD_UNKNOWN). Students see it once it is published.
     /// </summary>
     Task<ServiceResult<ContentDetailDto>> CreateAsync(string type, CreateContentRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The codes the system uses for a type (email templates), when each is sent and the languages that already have a version;
+    /// VALIDATION_FAILED for a type whose codes DHE chooses.
+    /// </summary>
+    Task<ServiceResult<IReadOnlyList<ContentCodeDto>>> GetCodesAsync(string type, CancellationToken cancellationToken);
 
     /// <summary>
     /// Takes the Published version out of use with no replacement (acknowledgments only; CONTENT_NOT_PUBLISHED). Claims already

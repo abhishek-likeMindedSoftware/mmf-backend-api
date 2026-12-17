@@ -4,11 +4,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using MyMassFuture.Api.Auth;
 using MyMassFuture.Api.Extensions;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs;
 using MyMassFuture.Shared.DTOs.Auth;
 using MyMassFuture.Shared.DTOs.Students;
 
@@ -22,7 +24,8 @@ public sealed class AuthController : AuthControllerBase
     private readonly IAccountService _accountService;
     private readonly IInvitationService _invitations;
 
-    public AuthController(IAuthService authService, IAccountService accountService, IInvitationService invitations)
+    public AuthController(IAuthService authService, IAccountService accountService, IInvitationService invitations, IOptions<AuthSettings> authOptions)
+        : base(authOptions)
     {
         _invitations = invitations;
         _authService = authService;
@@ -98,7 +101,7 @@ public sealed class AuthController : AuthControllerBase
         var result = response.Convert();
         if (result is ObjectResult { StatusCode: StatusCodes.Status401Unauthorized })
         {
-            RefreshCookies.Clear(Response, app);
+            RefreshCookies.Clear(Response, app, CrossSiteCookies);
         }
 
         return result;
@@ -112,7 +115,7 @@ public sealed class AuthController : AuthControllerBase
     {
         var app = request?.App ?? User.FindFirst(MmfClaimTypes.App)?.Value ?? AppNames.Portal;
         var result = await _authService.SignOutAsync(RefreshCookies.Read(Request, app), cancellationToken);
-        RefreshCookies.Clear(Response, app);
+        RefreshCookies.Clear(Response, app, CrossSiteCookies);
         return FromResult(result);
     }
 

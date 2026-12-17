@@ -47,6 +47,12 @@ public sealed class ContentController : ApiControllerBase
     public async Task<ActionResult> Export(string type, [FromQuery] GridExportQuery query, CancellationToken cancellationToken) =>
         FromFile(await _content.ExportAsync(type, query, cancellationToken));
 
+    /// <summary>The system codes of a type (email templates), when each is sent and the languages it has, for New template.</summary>
+    [HttpGet("{type}/codes")]
+    [Authorize(Policy = PolicyConstants.Staff)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<ContentCodeDto>>>> Codes(string type, CancellationToken cancellationToken) =>
+        FromResult(await _content.GetCodesAsync(type, cancellationToken));
+
     [HttpGet("{type}/{id:guid}")]
     [Authorize(Policy = PolicyConstants.Staff)]
     public async Task<ActionResult<ApiResponse<ContentDetailDto>>> Get(string type, Guid id, CancellationToken cancellationToken) =>
@@ -58,7 +64,7 @@ public sealed class ContentController : ApiControllerBase
         string type, Guid id, UpdateContentRequest request, CancellationToken cancellationToken) =>
         FromResult(await _content.UpdateAsync(type, id, request, cancellationToken));
 
-    /// <summary>A new acknowledgment as a draft; students see it once it is published.</summary>
+    /// <summary>A new acknowledgment, or an email template for a system code in a new language, as a draft; students see it once it is published.</summary>
     [HttpPost("{type}")]
     [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
     public async Task<ActionResult<ApiResponse<ContentDetailDto>>> Create(

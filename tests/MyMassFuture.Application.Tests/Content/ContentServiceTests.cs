@@ -186,15 +186,82 @@ public sealed class ContentServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Only_acknowledgments_can_be_created_and_only_administrators_create()
+    public async Task Consents_and_blocks_cannot_be_created_and_only_administrators_create()
     {
         await _host.SeedAsync();
         var erin = await _host.ErinAsync();
 
         (await Content(erin, s => s.CreateAsync(ContentTypes.Consents, new CreateContentRequest("new_consent", "Text"), default)))
             .Kind.Should().Be(ServiceResultKind.Invalid);
+        (await Content(erin, s => s.CreateAsync(ContentTypes.Blocks, new CreateContentRequest("new_block", "Text"), default)))
+            .Kind.Should().Be(ServiceResultKind.Invalid);
         (await Content(await _host.LuisAsync(), s => s.CreateAsync(ContentTypes.Acknowledgments, new CreateContentRequest("by_analyst", "Text"), default)))
             .Kind.Should().Be(ServiceResultKind.Forbidden);
+        (await Content(await _host.LuisAsync(), s => s.CreateAsync(ContentTypes.EmailTemplates,
+            new CreateContentRequest(EmailTemplateCodes.GuardianConsent, "<p>Hi</p>", Language: "es", Subject: "Hola"), default)))
+            .Kind.Should().Be(ServiceResultKind.Forbidden);
+    }
+
+    [Fact]
+    public async Task The_email_codes_list_every_system_code_with_the_languages_it_has()
+    {
+        await _host.SeedAsync();
+        var luis = await _host.LuisAsync();
+
+        var codes = await Content(luis, s => s.GetCodesAsync(ContentTypes.EmailTemplates, default));
+
+        codes.Success.Should().BeTrue(codes.Message);
+        codes.Data!.Select(c => c.Code).Should().Equal(EmailTemplateCodes.All.Select(c => c.Code));
+        codes.Data.Should().OnlyContain(c => c.Description.Length > 0);
+        codes.Data.Single(c => c.Code == EmailTemplateCodes.GuardianConsent).Languages.Should().Equal("en");
+
+        // Acknowledgment codes are chosen by DHE, so there is no list.
+        (await Content(luis, s => s.GetCodesAsync(ContentTypes.Acknowledgments, default))).Kind.Should().Be(ServiceResultKind.Invalid);
+        (await Content(luis, s => s.GetCodesAsync("letters", default))).Kind.Should().Be(ServiceResultKind.NotFound);
+    }
+
+    [Fact]
+    public async Task An_administrator_adds_an_email_template_for_a_system_code_in_a_new_language()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var request = new CreateContentRequest(
+            EmailTemplateCodes.GuardianConsent, "<p>{{preferred_name}} necesita su consentimiento.</p>", Language: "ES", Subject: "Consentimiento para {{preferred_name}}");
+
+        var created = await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, request, default));
+
+        created.Success.Should().BeTrue(created.Message);
+        created.Data!.Key.Should().Be(EmailTemplateCodes.GuardianConsent);
+        created.Data.Language.Should().Be("es");
+        created.Data.Version.Should().Be(1);
+        created.Data.Status.Should().Be(PublishStatus.Draft);
+        created.Data.Subject.Should().Be(request.Subject);
+        (await _host.Query(db => db.AuditLogs.CountAsync(a => a.EntityId == created.Data.Id && a.Action == ContentService.AuditCreated))).Should().Be(1);
+
+        // The same code and language again, or a language that already has the code, is a conflict.
+        (await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, request, default))).ErrorCode.Should().Be(ContentErrorCodes.KeyExists);
+        (await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, request with { Language = "en" }, default)))
+            .ErrorCode.Should().Be(ContentErrorCodes.KeyExists);
+    }
+
+    [Fact]
+    public async Task A_new_email_template_needs_a_system_code_a_language_a_subject_and_known_merge_fields()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var valid = new CreateContentRequest(EmailTemplateCodes.NewOffer, "<p>Hi</p>", Language: "zh", Subject: "New offer");
+
+        // A code nothing sends would never be used.
+        var custom = await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, valid with { Code = "fafsa_reminder" }, default));
+        custom.Kind.Should().Be(ServiceResultKind.Invalid);
+        custom.Errors.Should().ContainKey("code");
+
+        (await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, valid with { Language = "xx" }, default))).Errors.Should().ContainKey("language");
+        (await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, valid with { Language = null }, default))).Errors.Should().ContainKey("language");
+        (await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, valid with { Subject = " " }, default))).Errors.Should().ContainKey("subject");
+        (await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, valid with { Body = "" }, default))).Errors.Should().ContainKey("body");
+        (await Content(erin, s => s.CreateAsync(ContentTypes.EmailTemplates, valid with { Subject = "Hi {{nickname}}" }, default)))
+            .ErrorCode.Should().Be(ContentErrorCodes.MergeFieldUnknown);
     }
 
     [Fact]

@@ -92,10 +92,21 @@ public sealed record UpdateContentRequest(
     int? SortOrder = null);
 
 /// <summary>
-/// A new item's first draft (acknowledgments only). <see cref="Code"/> is lowercase letters, digits and underscores and never
-/// changes. A null <see cref="SortOrder"/> puts the item last.
+/// A new item's first draft (acknowledgments and email templates). An acknowledgment's <see cref="Code"/> is lowercase letters,
+/// digits and underscores and never changes; a null <see cref="SortOrder"/> puts it last. An email template's code is one of
+/// the system codes (<c>GET /console/content/email-templates/codes</c>), with a <see cref="Language"/> it has no version in yet
+/// and a <see cref="Subject"/>.
 /// </summary>
-public sealed record CreateContentRequest(string Code, string Body, bool? IsRequired = null, int? SortOrder = null);
+public sealed record CreateContentRequest(
+    string Code,
+    string Body,
+    bool? IsRequired = null,
+    int? SortOrder = null,
+    string? Language = null,
+    string? Subject = null);
+
+/// <summary>A code the system uses for a type, when it is used, and the languages that already have a version of it.</summary>
+public sealed record ContentCodeDto(string Code, string Description, IReadOnlyList<string> Languages);
 
 /// <summary>The language of the new draft (a code from the Language lookup list).</summary>
 public sealed record TranslateContentRequest(string Language);

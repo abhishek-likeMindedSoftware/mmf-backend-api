@@ -48,8 +48,14 @@ internal interface IContentKind
     /// <summary>"Acknowledgments", for messages.</summary>
     string Plural { get; }
 
-    /// <summary>Whether DHE can add a new item of the type (acknowledgments only).</summary>
+    /// <summary>Whether DHE can add a new item of the type (acknowledgments and email templates).</summary>
     bool Creatable { get; }
+
+    /// <summary>
+    /// The only codes a new item may use, because the system sends them (email templates); null when DHE chooses the code
+    /// (acknowledgments).
+    /// </summary>
+    IReadOnlyList<SystemTemplateCode>? SystemCodes { get; }
 
     /// <summary>Whether DHE can take the Published version out of use without a replacement (acknowledgments only).</summary>
     bool Retirable { get; }
@@ -103,6 +109,8 @@ internal abstract class ContentKind<TEntity> : IContentKind
     public virtual bool Translatable => false;
 
     public virtual bool Creatable => false;
+
+    public virtual IReadOnlyList<SystemTemplateCode>? SystemCodes => null;
 
     public virtual bool Retirable => false;
 
@@ -470,6 +478,26 @@ internal sealed class EmailTemplateKind : ContentKind<EmailTemplate>
     public override string Plural => "Email templates";
 
     public override IReadOnlyList<string> AllowedFields => MergeFields.Email;
+
+    public override bool Creatable => true;
+
+    public override IReadOnlyList<SystemTemplateCode> SystemCodes => EmailTemplateCodes.All;
+
+    public override Task<Guid> CreateDraftAsync(CreateContentRequest request, ContentContext context, CancellationToken cancellationToken)
+    {
+        var draft = new EmailTemplate
+        {
+            Id = Guid.NewGuid(),
+            Version = 1,
+            Status = PublishStatus.Draft,
+            Code = request.Code,
+            Language = request.Language!,
+            Subject = request.Subject!.Trim(),
+            BodyHtml = request.Body.Trim(),
+        };
+        context.Data.Add(draft);
+        return Task.FromResult(draft.Id);
+    }
 
     protected override Expression<Func<EmailTemplate, ContentRowDto>> Projection => e => new ContentRowDto
     {

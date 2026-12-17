@@ -21,12 +21,14 @@ public sealed class FamilyController : ApiControllerBase
 {
     private readonly IFamilyService _family;
     private readonly JwtSettings _jwt;
+    private readonly bool _crossSiteCookies;
     private readonly IClock _clock;
 
-    public FamilyController(IFamilyService family, IOptions<JwtSettings> jwt, IClock clock)
+    public FamilyController(IFamilyService family, IOptions<JwtSettings> jwt, IOptions<AuthSettings> authOptions, IClock clock)
     {
         _family = family;
         _jwt = jwt.Value;
+        _crossSiteCookies = authOptions.Value.CrossSiteCookies;
         _clock = clock;
     }
 
@@ -40,7 +42,7 @@ public sealed class FamilyController : ApiControllerBase
         if (!result.Success) return FromResult(ServiceResult<FamilySessionDto>.NotFound(result.Message ?? string.Empty, ErrorCodes.FamilyLinkInvalid));
 
         var opened = result.Data!;
-        FamilyAuth.SignIn(Response, _jwt, opened.AccessId, opened.GuardianId, opened.StudentId, opened.Session.GuardianName, _clock.UtcNow);
+        FamilyAuth.SignIn(Response, _jwt, opened.AccessId, opened.GuardianId, opened.StudentId, opened.Session.GuardianName, _clock.UtcNow, _crossSiteCookies);
         return FromResult(ServiceResult<FamilySessionDto>.Ok(opened.Session));
     }
 
@@ -48,7 +50,7 @@ public sealed class FamilyController : ApiControllerBase
     [AllowAnonymous]
     public ActionResult<ApiResponse<object>> EndSession()
     {
-        FamilyAuth.SignOut(Response);
+        FamilyAuth.SignOut(Response, _crossSiteCookies);
         return FromResult(ServiceResult.Ok());
     }
 

@@ -19,6 +19,13 @@ public sealed class AuthSettings
 
     [Range(5, 1440)]
     public int PasswordResetMinutes { get; set; } = 60;
+
+    /// <summary>
+    /// For a deployment whose front ends and API are on different sites (for example *.azurestaticapps.net and
+    /// *.azurewebsites.net): the session cookies are sent SameSite=None and Partitioned instead of SameSite=Strict, so
+    /// refresh keeps working. Off by default; turn it off once the apps and the API share a domain (MASTER_PLAN.md section 5.2).
+    /// </summary>
+    public bool CrossSiteCookies { get; set; }
 }
 
 /// <summary>

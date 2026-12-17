@@ -156,10 +156,30 @@ public sealed class ContentService : IContentService
 
         var code = (request.Code ?? string.Empty).Trim();
         var body = request.Body ?? string.Empty;
-        var errors = new Dictionary<string, string[]>(kind.Validate(new UpdateContentRequest(body, IsRequired: request.IsRequired ?? true, SortOrder: request.SortOrder)), StringComparer.Ordinal);
-        if (!CodePattern.IsMatch(code))
+        var errors = new Dictionary<string, string[]>(
+            kind.Validate(new UpdateContentRequest(body, Subject: request.Subject, IsRequired: request.IsRequired ?? true, SortOrder: request.SortOrder)),
+            StringComparer.Ordinal);
+        if (kind.SystemCodes is { } systemCodes)
+        {
+            // Only a code the system sends: a template with any other code would never be used.
+            if (!systemCodes.Any(c => string.Equals(c.Code, code, StringComparison.Ordinal)))
+            {
+                errors["code"] = ["Choose a template from the list."];
+            }
+        }
+        else if (!CodePattern.IsMatch(code))
         {
             errors["code"] = ["Use 3 to 40 lowercase letters, digits or underscores, starting with a letter."];
+        }
+
+        var language = ContentLanguages.Default;
+        if (kind.Translatable)
+        {
+            language = (request.Language ?? string.Empty).Trim().ToLowerInvariant();
+            if (!(await LanguagesAsync(cancellationToken)).Contains(language, StringComparer.Ordinal))
+            {
+                errors["language"] = ["Choose a language from the list."];
+            }
         }
 
         if (errors.Count > 0)
@@ -167,21 +187,45 @@ public sealed class ContentService : IContentService
             return ServiceResult<ContentDetailDto>.ValidationFailed(errors);
         }
 
-        if (UnknownFields(kind, kind.Texts(new ContentFields(body))) is { } unknown)
+        if (UnknownFields(kind, kind.Texts(new ContentFields(body, Subject: request.Subject))) is { } unknown)
         {
             return ServiceResult<ContentDetailDto>.FailedFrom(unknown);
         }
 
-        if ((await kind.VersionsAsync(code, ContentLanguages.Default, Context, cancellationToken)).Count > 0)
+        if ((await kind.VersionsAsync(code, language, Context, cancellationToken)).Count > 0)
         {
-            return ServiceResult<ContentDetailDto>.Conflict(ContentErrorCodes.KeyExists, "An item with this code already exists. Choose another code.");
+            return ServiceResult<ContentDetailDto>.Conflict(
+                ContentErrorCodes.KeyExists,
+                kind.SystemCodes is null
+                    ? "An item with this code already exists. Choose another code."
+                    : "This template already exists in that language. Open it and create a new version instead.");
         }
 
-        var id = await kind.CreateDraftAsync(request with { Code = code }, Context, cancellationToken);
+        var id = await kind.CreateDraftAsync(request with { Code = code, Language = language }, Context, cancellationToken);
         var created = (await kind.TrackAsync(id, Context, cancellationToken))!;
-        _auditContext.AddAction(AuditCreated, created.GetType().Name, id, "Code", newValue: code);
+        _auditContext.AddAction(AuditCreated, created.GetType().Name, id, "Code", newValue: kind.Translatable ? $"{code} ({language})" : code);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await DetailAsync(kind, id, cancellationToken);
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<ContentCodeDto>>> GetCodesAsync(string type, CancellationToken cancellationToken)
+    {
+        if (Read(type, out var kind) is { } failure)
+        {
+            return ServiceResult<IReadOnlyList<ContentCodeDto>>.FailedFrom(failure);
+        }
+
+        if (kind.SystemCodes is not { } codes)
+        {
+            return ServiceResult<IReadOnlyList<ContentCodeDto>>.ValidationFailed(TypeError($"{kind.Plural} have no fixed codes."));
+        }
+
+        // Every code and language that has a version, in one query.
+        var existing = await _query.ToListAsync(kind.Rows(_data).Select(r => new { r.Key, r.Language }).Distinct(), cancellationToken);
+        var languages = existing.ToLookup(e => e.Key, e => e.Language, StringComparer.Ordinal);
+        return ServiceResult<IReadOnlyList<ContentCodeDto>>.Ok(codes
+            .Select(c => new ContentCodeDto(c.Code, c.Description, languages[c.Code].Order(StringComparer.Ordinal).ToList()))
+            .ToList());
     }
 
     public async Task<ServiceResult<ContentDetailDto>> RetireAsync(string type, Guid id, CancellationToken cancellationToken)

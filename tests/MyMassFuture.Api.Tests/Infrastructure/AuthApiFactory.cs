@@ -24,10 +24,13 @@ public class AuthApiFactory : ApiFactory
 
     protected virtual bool DemoEnabled => true;
 
+    protected virtual bool CrossSiteCookies => false;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
         builder.UseSetting("Demo:Enabled", DemoEnabled ? "true" : "false");
+        builder.UseSetting("Auth:CrossSiteCookies", CrossSiteCookies ? "true" : "false");
         // Every test request comes from the same address; the real limit would throttle the suite.
         builder.UseSetting("RateLimits:AuthPerMinute", "10000");
 
@@ -84,6 +87,12 @@ public class AuthApiFactory : ApiFactory
 public sealed class DemoOffApiFactory : AuthApiFactory
 {
     protected override bool DemoEnabled => false;
+}
+
+/// <summary>The same API with <c>Auth:CrossSiteCookies</c> on (front ends and API on different sites).</summary>
+public sealed class CrossSiteCookiesApiFactory : AuthApiFactory
+{
+    protected override bool CrossSiteCookies => true;
 }
 
 /// <summary>Keeps every email instead of writing it to the pickup folder.</summary>

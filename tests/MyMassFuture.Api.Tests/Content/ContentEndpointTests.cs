@@ -11,6 +11,8 @@ public sealed class ContentEndpointTests : IClassFixture<AuthApiFactory>
 {
     private const string Update = "{\"body\":\"Hello {{preferred_name}}\",\"title\":\"T\",\"page\":\"claim\"}";
     private const string Create = "{\"code\":\"endpoint_test_ack\",\"body\":\"I agree.\",\"isRequired\":true}";
+    private const string CreateEmail = "{\"code\":\"new_offer\",\"language\":\"es\",\"subject\":\"Nueva oferta\",\"body\":\"<p>Hola</p>\"}";
+    private const string CreateEmailCustom = "{\"code\":\"fafsa_reminder\",\"language\":\"en\",\"subject\":\"Reminder\",\"body\":\"<p>Hi</p>\"}";
     private const string Translate ="{\"language\":\"es\"}";
     private const string Preview = "{\"type\":\"blocks\",\"body\":\"Hello\",\"language\":\"en\"}";
 
@@ -60,6 +62,19 @@ public sealed class ContentEndpointTests : IClassFixture<AuthApiFactory>
         (await Send(HttpMethod.Post, $"{url}/translate", token, Translate)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await Send(HttpMethod.Post, $"{url}/retire", token)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await Send(HttpMethod.Post, "/api/console/content/acknowledgments", token, Create)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, "/api/console/content/email-templates", token, CreateEmail)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Staff_read_the_email_codes_and_other_callers_get_403()
+    {
+        await _factory.SeedAsync(_ => 0);
+        const string url = "/api/console/content/email-templates/codes";
+
+        (await Send(HttpMethod.Get, url, TestTokens.Staff(RoleConstants.ReadOnly))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Send(HttpMethod.Get, url, TestTokens.Student())).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Get, url, token: null)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await Send(HttpMethod.Get, "/api/console/content/acknowledgments/codes", TestTokens.Staff())).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Theory]
@@ -82,6 +97,9 @@ public sealed class ContentEndpointTests : IClassFixture<AuthApiFactory>
         var create = $"{{\"code\":\"t{Guid.NewGuid().ToString("N")[..20]}\",\"body\":\"I agree.\",\"isRequired\":true}}";
         (await Send(HttpMethod.Post, "/api/console/content/acknowledgments", token, create)).StatusCode.Should().Be(HttpStatusCode.Created);
         (await Send(HttpMethod.Post, "/api/console/content/acknowledgments", token, create)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // Past authorization, an email template with a code the system does not send is refused (nothing is saved).
+        (await Send(HttpMethod.Post, "/api/console/content/email-templates", token, CreateEmailCustom)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
