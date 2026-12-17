@@ -20,7 +20,7 @@ public sealed class SavedReportRepository : ISavedReportRepository
     }
 
     public async Task<IReadOnlyList<SavedReportView>> ListVisibleAsync(Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken) =>
-        await Views(Visible(userId, roles)).OrderBy(r => r.Name).ToListAsync(cancellationToken);
+        await Views(Visible(userId, roles).OrderBy(r => r.Name)).ToListAsync(cancellationToken);
 
     public Task<SavedReportView?> GetVisibleAsync(Guid id, Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken) =>
         Views(Visible(userId, roles).Where(r => r.Id == id)).FirstOrDefaultAsync(cancellationToken);

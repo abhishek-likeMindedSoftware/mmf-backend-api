@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Tests.Data;
+using MyMassFuture.Infrastructure.Data;
 using MyMassFuture.Infrastructure.Seeding;
 using MyMassFuture.Shared.Constants;
 using MyMassFuture.Shared.DTOs;
@@ -52,8 +53,12 @@ public sealed class DatabaseSeederTests : IDisposable
         categories.Single(c => c.Code == LookupCategories.UmlOrientation).Name.Should().Be("UMass Lowell orientation dates");
         categories.Should().OnlyContain(c => c.IsActive);
 
-        // Profile templates (B7a, plus the B7b question types): the same configuration as the console mock.
-        (await db.ProfileQuestions.CountAsync()).Should().Be(34);
+        // Profile templates (B7a, plus the B7b question types): 17 student record questions, 10 others, 13 of the newer types and
+        // the 4 claim form questions.
+        (await db.ProfileQuestions.CountAsync()).Should().Be(44);
+        (await SectionKeysAsync(db, "identity")).Should().Equal("first_name", "middle_name", "last_name", "preferred_name", "date_of_birth");
+        (await SectionKeysAsync(db, "school")).Should().Equal("high_school", "graduation_year", "sasid");
+        (await SectionKeysAsync(db, "contact")).Should().Equal(ContactKeys);
         (await db.ProfileSections.CountAsync()).Should().Be(10);
         (await db.ProfileTemplates.CountAsync(t => t.Status == PublishStatus.Published)).Should().Be(4);
         (await db.ProfileTemplates.CountAsync(t => t.Status == PublishStatus.Draft)).Should().Be(1);
@@ -260,6 +265,49 @@ public sealed class DatabaseSeederTests : IDisposable
         // Done once: the next run changes nothing.
         (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.AlreadySeeded);
     }
+
+    [Fact]
+    public async Task Gives_student_profile_every_student_record_question_on_a_database_seeded_before_it_had_them()
+    {
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+
+        // An older seed had only first_name, last_name, date_of_birth, high_school, graduation_year, email and mobile_phone.
+        string[] later = ["middle_name", "preferred_name", "sasid", "address_line1", "address_line2", "city", "state", "postal_code", "sms_opt_in", "student_preferred_language"];
+        await using (var db = _db.NewContext())
+        {
+            db.ProfileSectionQuestions.RemoveRange(await db.ProfileSectionQuestions.Where(l => later.Contains(l.Question.QuestionKey)).ToListAsync());
+            db.ProfileQuestions.RemoveRange(await db.ProfileQuestions.Where(q => later.Contains(q.QuestionKey)).ToListAsync());
+            var firstName = await db.ProfileQuestions.SingleAsync(q => q.QuestionKey == "first_name");
+            firstName.Label = "First name";
+            firstName.HelpText = null;
+            await db.SaveChangesAsync();
+        }
+
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.Seeded);
+
+        await using (var check = _db.NewContext())
+        {
+            (await SectionKeysAsync(check, "identity")).Should().Equal("first_name", "middle_name", "last_name", "preferred_name", "date_of_birth");
+            (await SectionKeysAsync(check, "school")).Should().Equal("high_school", "graduation_year", "sasid");
+            (await SectionKeysAsync(check, "contact")).Should().Equal(ContactKeys);
+
+            var firstName = await check.ProfileQuestions.SingleAsync(q => q.QuestionKey == "first_name");
+            firstName.Label.Should().Be("Legal first name");
+            firstName.HelpText.Should().Be("Your legal name comes from your school record.");
+            (await check.ProfileQuestions.Where(q => later.Contains(q.QuestionKey)).ToListAsync())
+                .Should().HaveCount(later.Length).And.OnlyContain(q => q.BoundFieldPolicyId != null);
+            (await check.ProfileSectionQuestions.SingleAsync(l => l.Question.QuestionKey == "address_line1")).IsRequired.Should().BeTrue();
+        }
+
+        // Done once: the next run changes nothing, so later console edits stay.
+        (await SeedAsync(SeedTestHost.Settings())).Should().Be(SeedOutcome.AlreadySeeded);
+    }
+
+    private static readonly string[] ContactKeys =
+        ["address_line1", "address_line2", "city", "state", "postal_code", "email", "mobile_phone", "sms_opt_in", "student_preferred_language"];
+
+    private static Task<List<string>> SectionKeysAsync(MyMassFutureDbContext db, string sectionKey) =>
+        db.ProfileSectionQuestions.Where(l => l.Section.SectionKey == sectionKey).OrderBy(l => l.SortOrder).Select(l => l.Question.QuestionKey).ToListAsync();
 
     [Fact]
     public async Task Recreates_a_missing_console_persona_with_its_role()

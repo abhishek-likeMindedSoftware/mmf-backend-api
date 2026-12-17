@@ -180,6 +180,28 @@ public sealed class UserService : IUserService
             return ServiceResult<ConsoleUserDto>.Invalid(UserErrorCodes.LastAdmin, "There must be at least one active Program Administrator.");
         }
 
+        // Only a Super Administrator changes a sign-in email. Leaving it out, or sending the current one, changes nothing.
+        var newEmail = string.IsNullOrWhiteSpace(request.Email) ? null : AccountRules.NormalizeEmail(request.Email);
+        if (newEmail is not null && newEmail != user.Email)
+        {
+            if (!IsSuperAdministrator())
+            {
+                return ServiceResult<ConsoleUserDto>.Forbidden();
+            }
+
+            if (!AccountRules.IsEmail(newEmail, AuthFieldLimits.Email))
+            {
+                return Field<ConsoleUserDto>("email", "Enter a valid email address.");
+            }
+
+            if (await _accounts.EmailExistsAsync(newEmail, cancellationToken))
+            {
+                return ServiceResult<ConsoleUserDto>.Conflict(UserErrorCodes.EmailTaken, "There is already a user with this email.");
+            }
+
+            user.Email = newEmail;
+        }
+
         user.FirstName = request.FirstName.Trim();
         user.LastName = request.LastName.Trim();
         user.DisplayName = AccountRules.DisplayName(user.FirstName, user.LastName);

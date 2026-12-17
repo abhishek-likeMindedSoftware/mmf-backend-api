@@ -48,7 +48,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
     {
         if (_currentUser.StudentId is not { } studentId) return ServiceResult<IReadOnlyList<GuardianAccessDto>>.Forbidden();
         var list = await _guardians.ListAsync(studentId, cancellationToken);
-        return ServiceResult<IReadOnlyList<GuardianAccessDto>>.Ok(list.Select(a => ToDto(a, null)).ToList());
+        return ServiceResult<IReadOnlyList<GuardianAccessDto>>.Ok(list.Select(ToDto).ToList());
     }
 
     public async Task<ServiceResult<GuardianAccessDto>> InviteAsync(InviteGuardianRequest request, CancellationToken cancellationToken)
@@ -86,7 +86,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
         _guardians.AddAccess(access);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await SendInviteAsync(access, token, cancellationToken);
-        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, LinkFor(_links, token)));
+        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access));
     }
 
     public async Task<ServiceResult<GuardianAccessDto>> UpdateAsync(Guid id, UpdateGuardianPermissionsRequest request, CancellationToken cancellationToken)
@@ -101,7 +101,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
         access.CanSeeClaimStatus = request.CanSeeClaimStatus;
         access.CanGetReminders = request.CanGetReminders;
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, null));
+        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access));
     }
 
     public async Task<ServiceResult<GuardianAccessDto>> ResendAsync(Guid id, CancellationToken cancellationToken)
@@ -118,7 +118,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
         access.ExpiresAt = _clock.UtcNow.AddDays(settings.InviteExpiryDays);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await SendInviteAsync(access, token, cancellationToken);
-        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, LinkFor(_links, token)));
+        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access));
     }
 
     public async Task<ServiceResult<GuardianAccessDto>> RevokeAsync(Guid id, CancellationToken cancellationToken)
@@ -141,7 +141,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access, null));
+        return ServiceResult<GuardianAccessDto>.Ok(ToDto(access));
     }
 
     // ---------- consent requests (E22) ----------
@@ -222,7 +222,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
             var message = await _composer.ComposeAsync(EmailTemplateCodes.GuardianConsent, EmailComposer.DefaultLanguage, access.InviteEmail, fields, ct);
             return message with { StudentId = studentId };
         }, cancellationToken);
-        return ServiceResult<ConsentRequestDto>.Ok(ToRequestDto(consent, claim.ClaimNumber, LinkFor(_links, token)));
+        return ServiceResult<ConsentRequestDto>.Ok(ToRequestDto(consent, claim.ClaimNumber));
     }
 
     public async Task<ServiceResult<IReadOnlyList<ConsentRequestDto>>> ListConsentRequestsAsync(string claimNumber, CancellationToken cancellationToken)
@@ -231,7 +231,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
         var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
         if (claim is null) return ServiceResult<IReadOnlyList<ConsentRequestDto>>.NotFound("We could not find that claim.");
         var requests = await _guardians.ListRequestsForClaimAsync(claim.Id, cancellationToken);
-        return ServiceResult<IReadOnlyList<ConsentRequestDto>>.Ok(requests.Select(r => ToRequestDto(r, claim.ClaimNumber, null)).ToList());
+        return ServiceResult<IReadOnlyList<ConsentRequestDto>>.Ok(requests.Select(r => ToRequestDto(r, claim.ClaimNumber)).ToList());
     }
 
     public async Task<ServiceResult<ConsentRequestDto>> CancelConsentRequestAsync(string claimNumber, Guid requestId, CancellationToken cancellationToken)
@@ -248,7 +248,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
         request.Status = ConsentRequestStatus.Cancelled;
         request.RespondedAt = _clock.UtcNow;
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return ServiceResult<ConsentRequestDto>.Ok(ToRequestDto(request, claim.ClaimNumber, null));
+        return ServiceResult<ConsentRequestDto>.Ok(ToRequestDto(request, claim.ClaimNumber));
     }
 
     // ---------- helpers ----------
@@ -289,12 +289,12 @@ public sealed class GuardianAccessService : IGuardianAccessService
             ? GuardianAccessStatus.Expired
             : access.Status;
 
-    private GuardianAccessDto ToDto(GuardianAccess a, string? link) => new(
+    private GuardianAccessDto ToDto(GuardianAccess a) => new(
         a.Id, a.InviteEmail, a.Guardian is null ? null : Name(a.Guardian, a.InviteEmail), a.RelationshipCode, Shown(a),
-        a.CanSeeOffers, a.CanSeeClaimStatus, a.CanGetReminders, a.InvitedAt, a.ExpiresAt, a.LastOpenedAt, link);
+        a.CanSeeOffers, a.CanSeeClaimStatus, a.CanGetReminders, a.InvitedAt, a.ExpiresAt, a.LastOpenedAt);
 
-    private ConsentRequestDto ToRequestDto(ConsentRequest r, string claimNumber, string? link) => new(
+    private ConsentRequestDto ToRequestDto(ConsentRequest r, string claimNumber) => new(
         r.Id, claimNumber, r.GuardianAccessId, Name(r.GuardianAccess?.Guardian, r.GuardianAccess?.InviteEmail ?? string.Empty),
         r.Status == ConsentRequestStatus.Requested && r.ExpiresAt < _clock.UtcNow ? ConsentRequestStatus.Expired : r.Status,
-        r.RequestedAt, r.ExpiresAt, r.RespondedAt, link);
+        r.RequestedAt, r.ExpiresAt, r.RespondedAt);
 }

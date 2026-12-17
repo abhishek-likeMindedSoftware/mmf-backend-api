@@ -42,7 +42,8 @@ public enum SeedOutcome
 /// Loads the demo data when <c>Seed:Enabled</c> is true (06-seed-data.md, MASTER_PLAN.md section 13), in stages that each run
 /// only when their tables are empty: the base stage (reference data, content, accounts, the class of 2027 and the profile
 /// templates), then the offer files with their offers (B5), then the work queue (B6), then the DOCX document templates, then the data sources (C7). A database seeded before a stage existed
-/// gets just the new stages, and small repairs bring older base data up to date (persona accounts, the <c>claim_next_steps</c> history). One run is one transaction, so a failure adds nothing. Every row is audited with the reason
+/// gets just the new stages, and small repairs bring older base data up to date (persona accounts, the <c>claim_next_steps</c> history,
+/// the student record questions of <c>student_profile</c>). One run is one transaction, so a failure adds nothing. Every row is audited with the reason
 /// <see cref="AuditReason"/>, as the system, or as the staff persona the demo says did it.
 /// </summary>
 public sealed class DatabaseSeeder
@@ -148,6 +149,7 @@ public sealed class DatabaseSeeder
         var personasChanged = 0;
         var contentRepaired = false;
         var templatesAdded = false;
+        var profileRepaired = false;
         var strategy = _db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async ct =>
         {
@@ -157,6 +159,7 @@ public sealed class DatabaseSeeder
             personasChanged = 0;
             contentRepaired = false;
             templatesAdded = false;
+            profileRepaired = false;
             if (needsBase)
             {
                 await LoadAsync(dataDirectory, demoPassword, ct);
@@ -167,6 +170,8 @@ public sealed class DatabaseSeeder
                 await SaveAsync(ct);
                 contentRepaired = await ContentSeed.RepairClaimNextStepsHistoryAsync(_db, SaveAsync, _clock.UtcNow, ct);
                 templatesAdded = await ContentSeed.AddMissingEmailTemplatesAsync(_db, _clock.UtcNow, ct);
+                await SaveAsync(ct);
+                profileRepaired = await ProfileTemplateSeed.AddMissingStudentRecordQuestionsAsync(_db, ct);
                 await SaveAsync(ct);
             }
 
@@ -243,7 +248,12 @@ public sealed class DatabaseSeeder
                     ContentBlockKeys.ClaimNextSteps);
             }
 
-            if (personasChanged == 0 && !contentRepaired && !templatesAdded)
+            if (profileRepaired)
+            {
+                _logger.LogInformation("The student_profile sections Identity, School and Contact were given every student record question.");
+            }
+
+            if (personasChanged == 0 && !contentRepaired && !templatesAdded && !profileRepaired)
             {
                 _logger.LogInformation("The database already holds the demo data and every persona account is ready, so the seed changed nothing.");
                 return SeedOutcome.AlreadySeeded;

@@ -712,7 +712,7 @@ public sealed class ClaimServiceTests : IDisposable
         return await act(new GuardianAccessService(
             new GuardianRepository(context), new ClaimRepository(context), new UnitOfWork(context), user, _host.Db.Clock,
             Options.Create(new AppLinkSettings { PortalUrl = ClaimServices.PortalUrl, ConsoleUrl = "https://console.example.test" }),
-            ClaimServices.Emails(context), new EmailComposer(new ContentRepository(context))));
+            ClaimServices.Emails(context, _mail), new EmailComposer(new ContentRepository(context))));
     }
 
     /// <summary>A guardian with a family session (no account): the same service the controller calls.</summary>
@@ -744,7 +744,17 @@ public sealed class ClaimServiceTests : IDisposable
         return await act(new FamilyService(new GuardianRepository(context), new ClaimRepository(context), new OfferRepository(context), new UnitOfWork(context), user, _host.Db.Clock));
     }
 
-    private static string TokenOf(string link) => link[(link.LastIndexOf('/') + 1)..];
+    private readonly MyMassFuture.Application.Tests.Auth.RecordingEmailSender _mail = new();
+
+    /// <summary>The secure link only travels by email, so the tests read its token from the last message sent.</summary>
+    private string LastLink() =>
+        System.Text.RegularExpressions.Regex.Match(_mail.Sent[^1].HtmlBody, "href=\"([^\"]*/family/open/[^\"]+)\"").Groups[1].Value;
+
+    private string LastToken()
+    {
+        var link = LastLink();
+        return link[(link.LastIndexOf('/') + 1)..];
+    }
 
     private async Task<GuardianAccessDto> InviteAsync(Guid studentId, string email = "tia@example.org", bool offers = true, bool claim = true)
     {
@@ -762,19 +772,21 @@ public sealed class ClaimServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task An_invite_returns_its_link_once_and_the_server_keeps_only_a_hash()
+    public async Task An_invite_emails_its_link_to_the_guardian_and_the_server_keeps_only_a_hash()
     {
         await _host.SeedAsync();
         var maya = await StudentAsync("maya");
 
         var invite = await InviteAsync(maya);
 
-        invite.Link.Should().StartWith($"{ClaimServices.PortalUrl}/family/open/");
+        var mail = _mail.Sent.Should().ContainSingle().Subject;
+        mail.To.Should().Be("tia@example.org");
+        LastLink().Should().StartWith($"{ClaimServices.PortalUrl}/family/open/");
         invite.Status.Should().Be(GuardianAccessStatus.Invited);
-        var token = TokenOf(invite.Link!);
+        var token = LastToken();
         var stored = await _host.Query(db => db.GuardianAccesses.Where(a => a.Id == invite.Id).Select(a => a.InviteTokenHash).SingleAsync());
         stored.Should().Be(MyMassFuture.Application.Common.SecureToken.Hash(token)).And.NotContain(token);
-        (await AsStudent(maya, s => s.ListAsync(default))).Data!.Should().OnlyContain(a => a.Link == null);
+        typeof(GuardianAccessDto).GetProperty("Link").Should().BeNull("the link is only ever emailed");
         (await AsStudent(maya, s => s.InviteAsync(new InviteGuardianRequest("Tia", "Santos", "tia@example.org", "Aunt", true, true, true), default))).ErrorCode.Should().Be("GUARDIAN_INVITE_EXISTS");
     }
 
@@ -784,7 +796,7 @@ public sealed class ClaimServiceTests : IDisposable
         await _host.SeedAsync();
         var maya = await StudentAsync("maya");
         var invite = await InviteAsync(maya);
-        var first = TokenOf(invite.Link!);
+        var first = LastToken();
 
         var opened = await Anonymously(s => s.OpenAsync(first, default));
         var again = await Anonymously(s => s.OpenAsync(first, default));
@@ -796,16 +808,18 @@ public sealed class ClaimServiceTests : IDisposable
         row.Status.Should().Be(GuardianAccessStatus.Active);
         row.LastOpenedAt.Should().Be(WindowOpen);
 
-        var renewed = (await AsStudent(maya, s => s.ResendAsync(invite.Id, default))).Data!;
+        (await AsStudent(maya, s => s.ResendAsync(invite.Id, default))).Success.Should().BeTrue();
+        var renewed = LastToken();
+        renewed.Should().NotBe(first);
         (await Anonymously(s => s.OpenAsync(first, default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
-        (await Anonymously(s => s.OpenAsync(TokenOf(renewed.Link!), default))).Success.Should().BeTrue();
+        (await Anonymously(s => s.OpenAsync(renewed, default))).Success.Should().BeTrue();
 
         // Unknown, empty, expired and revoked all read the same.
         (await Anonymously(s => s.OpenAsync("not-a-token", default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
         (await Anonymously(s => s.OpenAsync("", default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
-        (await Anonymously(s => s.OpenAsync(TokenOf(renewed.Link!), default), WindowOpen.AddDays(60))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
+        (await Anonymously(s => s.OpenAsync(renewed, default), WindowOpen.AddDays(60))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
         await AsStudent(maya, s => s.RevokeAsync(invite.Id, default));
-        (await Anonymously(s => s.OpenAsync(TokenOf(renewed.Link!), default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
+        (await Anonymously(s => s.OpenAsync(renewed, default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
     }
 
     [Fact]
@@ -886,11 +900,13 @@ public sealed class ClaimServiceTests : IDisposable
         var invite = await InviteAsync(maya);
         var claim = await MinorDraftAsync(maya, slugs[0]);
         var ask = (await AsStudent(maya, s => s.AskConsentAsync(claim.ClaimNumber, new AskConsentRequest(invite.Id), default))).Data!;
+        var askedToken = LastToken();
         var renewed = (await AsStudent(maya, s => s.AskConsentAsync(claim.ClaimNumber, new AskConsentRequest(invite.Id), default))).Data!;
+        var renewedToken = LastToken();
 
         renewed.Id.Should().Be(ask.Id, "there is one open request per claim and guardian");
-        (await Anonymously(s => s.OpenAsync(TokenOf(ask.Link!), default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
-        (await Anonymously(s => s.OpenAsync(TokenOf(renewed.Link!), default))).Data!.Session.ConsentClaimNumber.Should().Be(claim.ClaimNumber);
+        (await Anonymously(s => s.OpenAsync(askedToken, default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
+        (await Anonymously(s => s.OpenAsync(renewedToken, default))).Data!.Session.ConsentClaimNumber.Should().Be(claim.ClaimNumber);
 
         (await AsFamily(invite.Id, s => s.DeclineAsync(claim.ClaimNumber, new DeclineConsentRequest(null), null, default))).Success.Should().BeTrue();
         (await As(maya, s => s.GetAsync(claim.ClaimNumber, default))).Data!.GuardianConsent.Status.Should().Be(GuardianConsentStatus.Declined);
@@ -936,12 +952,13 @@ public sealed class ClaimServiceTests : IDisposable
         var slugs = await OfferSlugsAsync(maya);
         var invite = await InviteAsync(maya);
         var claim = await MinorDraftAsync(maya, slugs[0]);
-        var ask = (await AsStudent(maya, s => s.AskConsentAsync(claim.ClaimNumber, new AskConsentRequest(invite.Id), default))).Data!;
+        await AsStudent(maya, s => s.AskConsentAsync(claim.ClaimNumber, new AskConsentRequest(invite.Id), default));
+        var askedToken = LastToken();
 
         await AsStudent(maya, s => s.RevokeAsync(invite.Id, default));
 
         (await _host.Query(db => db.ConsentRequests.Select(r => r.Status).SingleAsync())).Should().Be(ConsentRequestStatus.Cancelled);
-        (await Anonymously(s => s.OpenAsync(TokenOf(ask.Link!), default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
+        (await Anonymously(s => s.OpenAsync(askedToken, default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID");
         (await AsStudent(maya, s => s.AskConsentAsync(claim.ClaimNumber, new AskConsentRequest(invite.Id), default))).ErrorCode.Should().Be("GUARDIAN_NOT_AVAILABLE");
     }
 

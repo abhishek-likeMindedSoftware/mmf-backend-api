@@ -126,7 +126,7 @@ public sealed class ProfileLibraryServiceTests : IAsyncLifetime
 
         sections.Data!.Items.Should().HaveCount(10);
         sections.Data.Items.Single(s => s.SectionKey == "about_you").SubSectionIds.Should().ContainSingle();
-        questions.Data!.Items.Should().HaveCount(34);
+        questions.Data!.Items.Should().HaveCount(44);
         questions.Data.Items.Single(q => q.QuestionKey == "email").BoundField.Should().Be("Student.Email");
         questions.Data.Items.Single(q => q.QuestionKey == "support_needs").UsedInSections.Select(u => u.SectionKey).Should().Equal("about_you");
     }

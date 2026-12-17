@@ -7,11 +7,11 @@ namespace MyMassFuture.Shared.DTOs.Family;
 
 // ---------- the student's side (/api/portal/guardians) ----------
 
-/// <summary>One invitation. <c>Link</c> is only set on the response that created or renewed it (the server keeps a hash, never the token): the demo's "Copy link" button. Nothing is emailed.</summary>
+/// <summary>One invitation. The secure link is only ever emailed to the guardian; the server keeps a hash, never the token.</summary>
 public sealed record GuardianAccessDto(
     Guid Id, string InviteEmail, string? GuardianName, string RelationshipCode, GuardianAccessStatus Status,
     bool CanSeeOffers, bool CanSeeClaimStatus, bool CanGetReminders,
-    DateTime? InvitedAt, DateTime? ExpiresAt, DateTime? LastOpenedAt, string? Link);
+    DateTime? InvitedAt, DateTime? ExpiresAt, DateTime? LastOpenedAt);
 
 public sealed record InviteGuardianRequest(
     string FirstName, string LastName, string InviteEmail, string RelationshipCode, bool CanSeeOffers, bool CanSeeClaimStatus, bool CanGetReminders);
@@ -21,10 +21,10 @@ public sealed record UpdateGuardianPermissionsRequest(bool CanSeeOffers, bool Ca
 /// <summary>The student asks one guardian to consent to this claim.</summary>
 public sealed record AskConsentRequest(Guid GuardianAccessId);
 
-/// <summary>A consent request as the student sees it. <c>Link</c> is set only when the request is created or renewed.</summary>
+/// <summary>A consent request as the student sees it. The secure link is only emailed to the guardian.</summary>
 public sealed record ConsentRequestDto(
     Guid Id, string ClaimNumber, Guid GuardianAccessId, string GuardianName, ConsentRequestStatus Status,
-    DateTime RequestedAt, DateTime ExpiresAt, DateTime? RespondedAt, string? Link);
+    DateTime RequestedAt, DateTime ExpiresAt, DateTime? RespondedAt);
 
 // ---------- the guardian's side (/api/family, no sign-in: a secure link and a short session) ----------
 

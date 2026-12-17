@@ -13,7 +13,9 @@ namespace MyMassFuture.Infrastructure.Seeding;
 /// Step 4 of the seed (B7a; adds the rows, the caller saves): the profile templates of STUDENT_GUARDIAN_PORTAL_PLAN.md
 /// section 10.6, the same as the console mock (<c>FrontendConsole/src/mocks/fixtures/profiles.ts</c>): <c>student_profile</c>
 /// v1 and a Draft v2 that adds career plans and (B7b) household and plans, one question of each newer type, <c>guardian_details</c> v1 and <c>umass_lowell_claim</c> v1, their sections,
-/// questions and choice lists, and a few of Maya's answers so the preview has values.
+/// questions and choice lists, and a few of Maya's answers so the preview has values. Identity, School and Contact hold the student
+/// record exactly as the portal Profile page shows it (<see cref="RecordQuestions"/>); <see cref="AddMissingStudentRecordQuestionsAsync"/>
+/// brings a database seeded earlier up to that.
 /// </summary>
 internal static class ProfileTemplateSeed
 {
@@ -34,6 +36,140 @@ internal static class ProfileTemplateSeed
         (LookupCategories.InterestArea, ["Business", "Health", "STEM", "Education", "Arts", "Trades and technology", "Undecided"]),
         (LookupCategories.UmlOrientation, ["June 12", "June 26", "July 10"]),
     ];
+
+    private const string IdentitySectionKey = "identity";
+    private const string SchoolSectionKey = "school";
+    private const string ContactSectionKey = "contact";
+
+    /// <summary>A question bound to a <see cref="Student"/> field through its FieldPolicy.</summary>
+    private sealed record RecordQuestion(
+        string SectionKey, string Key, string Label, ProfileFieldType Type, string Field, bool Required, string? Help = null, bool Delivered = true);
+
+    /// <summary>
+    /// The student record as the portal Profile page shows it (<c>ProfileService</c>, tabs Personal and school, and Contact): the same
+    /// fields, order, labels and help. The page shows the address as one line; the template keeps its five fields.
+    /// </summary>
+    private static readonly RecordQuestion[] RecordQuestions =
+    [
+        new(IdentitySectionKey, "first_name", "Legal first name", ProfileFieldType.ShortText, nameof(Student.FirstName), true,
+            "Your legal name comes from your school record."),
+        new(IdentitySectionKey, "middle_name", "Middle name", ProfileFieldType.ShortText, nameof(Student.MiddleName), false),
+        new(IdentitySectionKey, "last_name", "Legal last name", ProfileFieldType.ShortText, nameof(Student.LastName), true),
+        new(IdentitySectionKey, "preferred_name", "Preferred name", ProfileFieldType.ShortText, nameof(Student.PreferredName), false,
+            "We use this in greetings."),
+        new(IdentitySectionKey, "date_of_birth", "Date of birth", ProfileFieldType.Date, nameof(Student.DateOfBirth), true),
+        new(SchoolSectionKey, "high_school", "High school", ProfileFieldType.ShortText, nameof(Student.HighSchool), true),
+        new(SchoolSectionKey, "graduation_year", "Graduation year", ProfileFieldType.Number, nameof(Student.GraduationYear), true),
+        new(SchoolSectionKey, "sasid", "SASID", ProfileFieldType.ShortText, nameof(Student.Sasid), false, "Shown with only the last four digits."),
+        new(ContactSectionKey, "address_line1", "Street address", ProfileFieldType.ShortText, nameof(Student.AddressLine1), true,
+            "A change to your address goes to DHE for review."),
+        new(ContactSectionKey, "address_line2", "Apartment or unit", ProfileFieldType.ShortText, nameof(Student.AddressLine2), false),
+        new(ContactSectionKey, "city", "City or town", ProfileFieldType.ShortText, nameof(Student.City), true),
+        new(ContactSectionKey, "state", "State", ProfileFieldType.ShortText, nameof(Student.State), true),
+        new(ContactSectionKey, "postal_code", "ZIP code", ProfileFieldType.ShortText, nameof(Student.PostalCode), true),
+        new(ContactSectionKey, "email", "Email", ProfileFieldType.Email, nameof(Student.Email), true, "Colleges use this to reach you."),
+        new(ContactSectionKey, "mobile_phone", "Mobile phone", ProfileFieldType.Phone, nameof(Student.MobilePhone), false),
+        new(ContactSectionKey, "sms_opt_in", "Text messages", ProfileFieldType.Toggle, nameof(Student.SmsOptIn), false),
+        new(ContactSectionKey, "student_preferred_language", "Preferred language", ProfileFieldType.ShortText, nameof(Student.PreferredLanguage), false,
+            Delivered: false),
+    ];
+
+    private static ProfileQuestion NewRecordQuestion(RecordQuestion spec, FieldPolicy? policy) => new()
+    {
+        Id = Guid.NewGuid(),
+        QuestionKey = spec.Key,
+        Label = spec.Label,
+        FieldType = spec.Type,
+        BoundFieldPolicy = policy,
+        IncludeInDelivery = spec.Delivered,
+        HelpText = spec.Help,
+    };
+
+    /// <summary>
+    /// Repair for a database seeded before the Identity, School and Contact sections held the whole student record: when a record
+    /// field has no question yet, adds the missing bound questions and gives the record questions of those sections the portal's
+    /// labels, help, order and required flags (other questions follow them). It runs only while a field is missing, so later console
+    /// edits stay. The sections are shared, so every version of <c>student_profile</c> changes, the Published one included, as a
+    /// fresh seed would have made it. True when something changed; the caller saves.
+    /// </summary>
+    public static async Task<bool> AddMissingStudentRecordQuestionsAsync(MyMassFutureDbContext db, CancellationToken cancellationToken)
+    {
+        var sectionKeys = RecordQuestions.Select(r => r.SectionKey).Distinct().ToList();
+        var sections = await db.ProfileSections
+            .Include(s => s.Questions).ThenInclude(l => l.Question)
+            .Where(s => sectionKeys.Contains(s.SectionKey))
+            .ToDictionaryAsync(s => s.SectionKey, StringComparer.Ordinal, cancellationToken);
+        var policies = await db.FieldPolicies
+            .Where(p => p.EntityName == nameof(Student))
+            .ToDictionaryAsync(p => p.FieldName, StringComparer.Ordinal, cancellationToken);
+        if (sections.Count != sectionKeys.Count || RecordQuestions.Any(r => !policies.ContainsKey(r.Field)))
+        {
+            // Not the seeded templates or field policies: nothing to bring up to date.
+            return false;
+        }
+
+        var keys = RecordQuestions.Select(r => r.Key).ToList();
+        var policyIds = policies.Values.Select(p => p.Id).ToList();
+        var questions = await db.ProfileQuestions
+            .Where(q => keys.Contains(q.QuestionKey) || (q.BoundFieldPolicyId != null && policyIds.Contains(q.BoundFieldPolicyId.Value)))
+            .ToListAsync(cancellationToken);
+        ProfileQuestion? Existing(RecordQuestion spec) =>
+            questions.FirstOrDefault(q => q.BoundFieldPolicyId == policies[spec.Field].Id) ?? questions.FirstOrDefault(q => q.QuestionKey == spec.Key);
+
+        if (RecordQuestions.All(spec => Existing(spec) is not null))
+        {
+            return false;
+        }
+
+        foreach (var group in RecordQuestions.GroupBy(r => r.SectionKey))
+        {
+            var section = sections[group.Key];
+            var placed = new List<ProfileSectionQuestion>();
+            foreach (var spec in group)
+            {
+                var policy = policies[spec.Field];
+                var question = Existing(spec);
+                if (question is null)
+                {
+                    question = NewRecordQuestion(spec, policy);
+                    db.ProfileQuestions.Add(question);
+                    questions.Add(question);
+                }
+                else if (question.BoundFieldPolicyId is { } boundId && boundId != policy.Id)
+                {
+                    // The key belongs to a question bound to another field; leave it alone.
+                    continue;
+                }
+                else
+                {
+                    question.Label = spec.Label;
+                    question.HelpText = spec.Help;
+                    question.BoundFieldPolicy = policy;
+                }
+
+                var link = section.Questions.FirstOrDefault(l => l.Question == question);
+                if (link is null)
+                {
+                    link = new ProfileSectionQuestion { Id = Guid.NewGuid(), Section = section, Question = question };
+                    // Added through the set, not only the tracked section: a new row with its Id already set, found through a
+                    // navigation, is tracked as Modified and saved as an UPDATE that matches no row (DbUpdateConcurrencyException).
+                    db.ProfileSectionQuestions.Add(link);
+                }
+
+                link.IsRequired = spec.Required;
+                placed.Add(link);
+            }
+
+            // The record questions first in the portal's order, then whatever else the section holds, in its own order.
+            var order = placed.Concat(section.Questions.Except(placed).OrderBy(l => l.SortOrder)).ToList();
+            for (var i = 0; i < order.Count; i++)
+            {
+                order[i].SortOrder = i + 1;
+            }
+        }
+
+        return true;
+    }
 
     public static async Task AddAsync(MyMassFutureDbContext db, DateTime now, CancellationToken cancellationToken)
     {
@@ -62,25 +198,12 @@ internal static class ProfileTemplateSeed
             ConfigJson = config is null ? null : JsonSerializer.Serialize(config, Json),
         };
 
-        var firstName = Question("first_name", "First name", ProfileFieldType.ShortText, bound: Policy(nameof(Student.FirstName)));
-        var middleName = Question("middle_name", "Middle name", ProfileFieldType.ShortText, bound: Policy(nameof(Student.MiddleName)));
-        var lastName = Question("last_name", "Last name", ProfileFieldType.ShortText, bound: Policy(nameof(Student.LastName)));
-        var suffix = Question("suffix", "Suffix", ProfileFieldType.ShortText, bound: Policy(nameof(Student.Suffix)));
-        var preferredName = Question("preferred_name", "Preferred name", ProfileFieldType.ShortText, bound: Policy(nameof(Student.PreferredName)));
-        var sasid = Question("sasid", "SASID", ProfileFieldType.ShortText, bound: Policy(nameof(Student.Sasid)));
-        var addressLine1 = Question("address_line1", "Street address", ProfileFieldType.ShortText, bound: Policy(nameof(Student.AddressLine1)));
-        var addressLine2 = Question("address_line2", "Apartment or unit", ProfileFieldType.ShortText, bound: Policy(nameof(Student.AddressLine2)));
-        var city = Question("city", "City or town", ProfileFieldType.ShortText, bound: Policy(nameof(Student.City)));
-        var state = Question("state", "State", ProfileFieldType.ShortText, bound: Policy(nameof(Student.State)));
-        var postalCode = Question("postal_code", "ZIP code", ProfileFieldType.ShortText, bound: Policy(nameof(Student.PostalCode)));
-        var smsOptIn = Question("sms_opt_in", "Text message reminders", ProfileFieldType.Toggle, bound: Policy(nameof(Student.SmsOptIn)));
-        var studentLanguage = Question("student_preferred_language", "Preferred language", ProfileFieldType.ShortText,
-            bound: Policy(nameof(Student.PreferredLanguage)), delivered: false);
-        var birthDate = Question("date_of_birth", "Date of birth", ProfileFieldType.Date, bound: Policy(nameof(Student.DateOfBirth)));
-        var highSchool = Question("high_school", "High school", ProfileFieldType.ShortText, bound: Policy(nameof(Student.HighSchool)));
-        var gradYear = Question("graduation_year", "Graduation year", ProfileFieldType.Number, bound: Policy(nameof(Student.GraduationYear)));
-        var email = Question("email", "Email", ProfileFieldType.Email, bound: Policy(nameof(Student.Email)));
-        var mobile = Question("mobile_phone", "Mobile phone", ProfileFieldType.Phone, bound: Policy(nameof(Student.MobilePhone)));
+        // The questions bound to the student record, in the portal Profile page's order and wording.
+        var recordQuestions = RecordQuestions.ToDictionary(r => r.Key, r => NewRecordQuestion(r, Policy(r.Field)), StringComparer.Ordinal);
+        db.ProfileQuestions.AddRange(recordQuestions.Values);
+        (ProfileQuestion, bool)[] RecordSection(string sectionKey) =>
+            [.. RecordQuestions.Where(r => r.SectionKey == sectionKey).Select(r => (recordQuestions[r.Key], r.Required))];
+
         var firstGen = Question("first_generation", "Will you be the first in your family to go to college?", ProfileFieldType.YesNo);
         var hasSiblings = Question("has_siblings_in_college", "Do you have brothers or sisters in college now?", ProfileFieldType.YesNo);
         var siblingCollege = Question("sibling_college", "Which college?", ProfileFieldType.ShortText, config: new ProfileQuestionConfig { MaxLength = 100 });
@@ -95,9 +218,7 @@ internal static class ProfileTemplateSeed
         var honors = Question("uml_honors_interest", "Are you interested in the Honors College?", ProfileFieldType.YesNo);
         var transcript = Question("final_transcript", "Upload your final transcript", ProfileFieldType.File,
             config: new ProfileQuestionConfig { AcceptedFileTypes = ["pdf"] });
-        db.ProfileQuestions.AddRange(middleName, suffix, preferredName, sasid, addressLine1, addressLine2, city, state, postalCode, smsOptIn,
-            studentLanguage, firstName, lastName, birthDate, highSchool, gradYear, email, mobile, firstGen, hasSiblings, siblingCollege,
-            support, career, contactTime, language, orientation, honors, transcript);
+        db.ProfileQuestions.AddRange(firstGen, hasSiblings, siblingCollege, support, career, contactTime, language, orientation, honors, transcript);
 
         // B7b: one question of each newer type, in the Draft v2 only (the same keys as the console mock).
         var homeAddress = Question("home_address", "Home address", ProfileFieldType.Address);
@@ -141,12 +262,10 @@ internal static class ProfileTemplateSeed
             return section;
         }
 
-        var identity = Section("identity", "Identity", 1, (firstName, true), (middleName, false), (lastName, true), (suffix, false),
-            (preferredName, false), (birthDate, true));
+        var identity = Section(IdentitySectionKey, "Identity", 1, RecordSection(IdentitySectionKey));
         identity.Description = "From your school record. Ask for a correction if something is wrong.";
-        var school = Section("school", "School", 2, (highSchool, true), (gradYear, true), (sasid, false));
-        var contact = Section("contact", "Contact", 3, (addressLine1, false), (addressLine2, false), (city, false), (state, false),
-            (postalCode, false), (email, true), (mobile, false), (smsOptIn, false), (studentLanguage, false));
+        var school = Section(SchoolSectionKey, "School", 2, RecordSection(SchoolSectionKey));
+        var contact = Section(ContactSectionKey, "Contact", 3, RecordSection(ContactSectionKey));
         var about = Section("about_you", "About you", 4, (firstGen, true), (hasSiblings, false), (support, false));
         var siblings = Section("siblings_in_college", "Brothers and sisters in college", 1, (siblingCollege, true));
         siblings.ParentSection = about;

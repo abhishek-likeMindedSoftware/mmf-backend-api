@@ -3,7 +3,7 @@ using MyMassFuture.Shared.DTOs.Family;
 
 namespace MyMassFuture.Application.Interfaces.Services;
 
-/// <summary>The student's side of Family Access: invite a parent or guardian by a secure link, and ask one to consent to a claim (E21, E22). Nothing is emailed: the link is returned for "Copy link".</summary>
+/// <summary>The student's side of Family Access: invite a parent or guardian by a secure link, and ask one to consent to a claim (E21, E22). The link is emailed to the guardian and never returned to the student.</summary>
 public interface IGuardianAccessService
 {
     Task<ServiceResult<IReadOnlyList<GuardianAccessDto>>> ListAsync(CancellationToken cancellationToken);

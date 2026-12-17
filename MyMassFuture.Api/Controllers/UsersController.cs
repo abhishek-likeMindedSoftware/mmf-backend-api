@@ -57,7 +57,7 @@ public sealed class UsersController : ApiControllerBase
     public async Task<ActionResult<ApiResponse<ConsoleUserDto>>> Create(CreateUserRequest request, CancellationToken cancellationToken) =>
         FromResult(await _userService.CreateAsync(request, cancellationToken), HttpStatusCode.Created);
 
-    /// <summary>Names, phone, roles, college and active. The email, username and password do not change here.</summary>
+    /// <summary>Names, phone, roles, college and active, and the email for a Super Administrator. The username and password do not change here.</summary>
     [HttpPut("{id:guid}")]
     [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
     public async Task<ActionResult<ApiResponse<ConsoleUserDto>>> Update(Guid id, UpdateUserRequest request, CancellationToken cancellationToken) =>

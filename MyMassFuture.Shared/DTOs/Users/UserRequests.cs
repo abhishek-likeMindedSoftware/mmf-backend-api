@@ -45,9 +45,13 @@ public sealed class CreateUserRequest
     public string Reason { get; set; } = string.Empty;
 }
 
-/// <summary><c>PUT /console/users/{id}</c>. The email, username and password do not change here.</summary>
+/// <summary><c>PUT /console/users/{id}</c>. The username and password do not change here; the email changes only for a Super Administrator.</summary>
 public sealed class UpdateUserRequest
 {
+    /// <summary>Optional. Empty or the current email changes nothing; a different one is accepted from a Super Administrator only.</summary>
+    [EmailAddress, MaxLength(AuthFieldLimits.Email)]
+    public string? Email { get; set; }
+
     [Required, MaxLength(AuthFieldLimits.Name)]
     public string FirstName { get; set; } = string.Empty;
 
