@@ -223,13 +223,14 @@ public sealed class ConsoleClaimService : IConsoleClaimService
             new ConsoleClaimStudentDto(
                 college ? null : student.Id, student.FirstName, student.LastName, student.PreferredName,
                 sasid.Length > 4 ? sasid[^4..] : sasid, claim.ContactEmail ?? student.Email, claim.ContactMobilePhone ?? student.MobilePhone,
-                student.HighSchool.Name, student.GraduationYear),
+                student.HighSchool.Name, student.GraduationYear, student.Id),
             claim.Institution.ShortName, claim.InstitutionId, claim.Term.Name,
             claim.Program?.Name, claim.ProgramUndecided, claim.HousingInterest, claim.AccommodationFlag, claim.LlcInterest,
             claim.TypedName, claim.ContactEmail, claim.ContactMobilePhone, claim.ContactSmsOptIn, claim.RequiresGuardianConsent,
             claim.SubmittedAt, acknowledged?.OccurredAt, claim.WithdrawnAt, claim.WithdrawReasonCode,
             CanAcknowledge: college && claim.Status is ClaimStatus.Submitted or ClaimStatus.Delivered,
             await CollegeAnswersAsync(claim, college, cancellationToken),
+            await ProfileAnswersAsync(claim, college, cancellationToken),
             claim.Acknowledgments.OrderBy(a => a.AcceptedAt)
                 .Select(a => new ConsoleClaimAcknowledgmentDto(Merge(a.AcknowledgmentTemplate.Text, claim), a.TemplateVersion, a.AcceptedAt)).ToList(),
             events.Select(e => new ConsoleClaimEventDto(e.EventType, Describe(e, claim), e.ActorType, e.OccurredAt)).ToList(),
@@ -276,6 +277,28 @@ public sealed class ConsoleClaimService : IConsoleClaimService
             index, template, data, await _reference.GetChoiceCategoriesAsync(cancellationToken), ProfileFormBuilder.English, _clock.EasternToday,
             new ProfileFormOptions(HideDheOnly: college, IncludeHidden: false));
 
+        return AnswersOf(form);
+    }
+
+    /// <summary>
+    /// The student's own profile answers, read through the profile template for the claim's term. A college user sees only the
+    /// questions marked for delivery to colleges (the same ones the claim record carries); DHE staff see every answered question.
+    /// </summary>
+    private async Task<IReadOnlyList<ConsoleClaimAnswerDto>> ProfileAnswersAsync(Claim claim, bool college, CancellationToken cancellationToken)
+    {
+        var index = new ProfileCatalogIndex(await _profiles.LoadCatalogAsync(forUpdate: false, cancellationToken));
+        if (index.ResolveProfile(ProfileAudience.Student, claim.TermId) is not { } template) return [];
+        var profile = await _profiles.GetStudentFormDataAsync(claim.StudentId, cancellationToken);
+        if (profile is null) return [];
+
+        var form = ProfileFormBuilder.Build(
+            index, template, profile, await _reference.GetChoiceCategoriesAsync(cancellationToken), ProfileFormBuilder.English, _clock.EasternToday,
+            new ProfileFormOptions(HideDheOnly: college, IncludeHidden: false));
+        return AnswersOf(form);
+    }
+
+    private static List<ConsoleClaimAnswerDto> AnswersOf(ProfileFormDto form)
+    {
         var answers = new List<ConsoleClaimAnswerDto>();
         foreach (var section in form.Sections.SelectMany(s => s.SubSections.Prepend(s)))
         {

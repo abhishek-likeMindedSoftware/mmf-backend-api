@@ -32,6 +32,12 @@ public interface IRecordsRepository
     void AddTask(StudentTask task);
     void RemoveTask(StudentTask task);
 
+    /// <summary>
+    /// What the student has already done that a checklist step asks for, in one query. A guardian invite counts while it is
+    /// active or still open at <paramref name="now"/>.
+    /// </summary>
+    Task<TaskEvidence> GetTaskEvidenceAsync(Guid studentId, DateTime now, CancellationToken cancellationToken);
+
     // ---------- documents ----------
 
     Task<List<StudentDocument>> GetDocumentsAsync(Guid studentId, CancellationToken cancellationToken);
@@ -56,6 +62,13 @@ public interface IRecordsRepository
     Task<DocumentRequest?> FindDocumentRequestForStaffAsync(Guid requestId, Guid? institutionScope, CancellationToken cancellationToken);
     Task<Student?> FindStudentBySasidAsync(string sasid, CancellationToken cancellationToken);
     Task<bool> HasOfferAtAsync(Guid studentId, Guid institutionId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Students a document may be requested from, by last name, at most <paramref name="limit"/>. With <paramref name="institutionScope"/>: only
+    /// students who claimed a spot there (submitted, delivered or acknowledged), each once, with their newest claim. Without it: every student.
+    /// <paramref name="search"/> matches the name, the SASID (staff) or the claim number (college).
+    /// </summary>
+    Task<List<DocumentRequestStudentView>> GetDocumentRequestStudentsAsync(Guid? institutionScope, string? search, int limit, CancellationToken cancellationToken);
     Task<Institution?> FindInstitutionAsync(Guid institutionId, CancellationToken cancellationToken);
     void AddDocumentRequest(DocumentRequest request);
 
@@ -122,3 +135,13 @@ public interface IRecordsRepository
     void AddProfileAnswer(ProfileAnswer answer);
     void RemoveProfileAnswer(ProfileAnswer answer);
 }
+
+/// <summary>Steps the student has taken that tick off checklist tasks: an offer opened, a cost plan saved, a guardian invited.</summary>
+public sealed record TaskEvidence(bool ViewedAnOffer, bool SavedACostPlan, bool InvitedAGuardian)
+{
+    public static readonly TaskEvidence None = new(false, false, false);
+}
+
+/// <summary>A student in the document request picker; the claim is set when the list is for a college.</summary>
+public sealed record DocumentRequestStudentView(
+    Guid Id, string FirstName, string LastName, string? PreferredName, string Sasid, string? ClaimNumber, ClaimStatus? ClaimStatus);

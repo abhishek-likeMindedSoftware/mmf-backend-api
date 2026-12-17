@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<IProfileLibraryService, Services.Profiles.ProfileLibraryService>();
         services.AddScoped<IConsoleLookupService, ConsoleLookupService>();
         services.AddScoped<IOverviewService, Services.Overview.OverviewService>();
+        services.AddScoped<IAttentionService, Services.Overview.AttentionService>();
         services.AddScoped<IGridService, Services.Grid.GridService>();
         services.AddScoped<IStudentGridService, Services.Students.StudentGridService>();
         services.AddScoped<IUserGridService, Services.Users.UserGridService>();
@@ -60,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<IClaimFormService, Services.ClaimForms.ClaimFormService>();
         services.AddScoped<ILinkingService, Services.Linking.LinkingService>();
         services.AddScoped<IStudentRecordService, Services.Students.StudentRecordService>();
+        services.AddScoped<IStudentManageService, Services.Students.StudentManageService>();
         services.AddScoped<IStudentActionService, Services.Students.StudentActionService>();
         services.AddScoped<IAuditService, Services.Audit.AuditService>();
         services.AddScoped<IReportService, Services.Reports.ReportService>();
@@ -86,6 +88,7 @@ public static class DependencyInjection
 
         // Reference data (C8).
         services.AddScoped<IReferenceDataService, Services.Reference.ReferenceDataService>();
+        services.AddScoped<IInstitutionDetailService, Services.Reference.InstitutionDetailService>();
         services.AddScoped<IProgramSettingsService, Services.Reference.ProgramSettingsService>();
 
         // Document templates (DOCX letters rendered with DevExpress behind IDocumentRenderer).

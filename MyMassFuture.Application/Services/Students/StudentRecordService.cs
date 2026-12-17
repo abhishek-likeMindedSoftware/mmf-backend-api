@@ -26,6 +26,7 @@ public sealed class StudentRecordService : IStudentRecordService
     public const string ActionWithdrawClaim = "WithdrawClaim";
     public const string ActionResendConfirmation = "ResendConfirmation";
     public const string ActionViewAsStudent = "ViewAsStudent";
+    public const string ActionDelete = "Delete";
 
     /// <summary>The portal route the linking notices open.</summary>
     public const string PortalHomeRoute = "/portal";
@@ -262,6 +263,10 @@ public sealed class StudentRecordService : IStudentRecordService
                 : !claimed ? NoSubmittedClaim
                 : deadlinePassed ? "The deadline to change the selection has passed." : null),
             new(ActionResendConfirmation, operatorRole && claimed, !operatorRole ? NoOperator : claimed ? null : NoSubmittedClaim),
+            new(ActionDelete, administrator && !linked && !claimed,
+                !administrator ? "Only a Program Administrator can delete a student."
+                : linked ? "The record is linked to an account. Unlink it first."
+                : claimed ? "The student has a claim. Withdraw the claim first." : null),
             // Every staff role may look, read-only users included (DHE_CONSOLE_PLAN.md, Student 360 page).
             new(ActionViewAsStudent, linked, linked ? null : "The record is not linked to an account."),
         ];

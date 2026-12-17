@@ -21,6 +21,9 @@ public sealed record UpdateGuardianPermissionsRequest(bool CanSeeOffers, bool Ca
 /// <summary>The student asks one guardian to consent to this claim.</summary>
 public sealed record AskConsentRequest(Guid GuardianAccessId);
 
+/// <summary>The student adds a guardian and asks them to consent to this claim in one step (one combined email).</summary>
+public sealed record InviteAndAskConsentRequest(string FirstName, string LastName, string InviteEmail, string RelationshipCode);
+
 /// <summary>A consent request as the student sees it. The secure link is only emailed to the guardian.</summary>
 public sealed record ConsentRequestDto(
     Guid Id, string ClaimNumber, Guid GuardianAccessId, string GuardianName, ConsentRequestStatus Status,
@@ -30,9 +33,9 @@ public sealed record ConsentRequestDto(
 
 public sealed record OpenFamilyLinkRequest(string Token);
 
-/// <summary>What opening the link tells the page: who is looking at whose plan, and where to go next.</summary>
+/// <summary>What opening the link tells the page: who is looking at whose plan, and where to go next. <c>JustRegistered</c> is true on the first open of an invitation, so the consent page can welcome them.</summary>
 public sealed record FamilySessionDto(
-    Guid StudentId, string StudentFirstName, string GuardianName, string RelationshipCode, string? ConsentClaimNumber);
+    Guid StudentId, string StudentFirstName, string GuardianName, string RelationshipCode, string? ConsentClaimNumber, bool JustRegistered = false);
 
 public sealed record FamilyStudentDto(Guid StudentId, string DisplayName, bool CanSeeOffers, bool CanSeeClaimStatus, bool CanGetReminders);
 

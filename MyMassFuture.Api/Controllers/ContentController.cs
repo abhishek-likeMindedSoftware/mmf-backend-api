@@ -58,6 +58,19 @@ public sealed class ContentController : ApiControllerBase
         string type, Guid id, UpdateContentRequest request, CancellationToken cancellationToken) =>
         FromResult(await _content.UpdateAsync(type, id, request, cancellationToken));
 
+    /// <summary>A new acknowledgment as a draft; students see it once it is published.</summary>
+    [HttpPost("{type}")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<ContentDetailDto>>> Create(
+        string type, CreateContentRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _content.CreateAsync(type, request, cancellationToken), HttpStatusCode.Created);
+
+    /// <summary>Takes the live version out of use, with no replacement.</summary>
+    [HttpPost("{type}/{id:guid}/retire")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<ContentDetailDto>>> Retire(string type, Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _content.RetireAsync(type, id, cancellationToken));
+
     [HttpPost("{type}/{id:guid}/new-version")]
     [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
     public async Task<ActionResult<ApiResponse<ContentDetailDto>>> NewVersion(string type, Guid id, CancellationToken cancellationToken) =>

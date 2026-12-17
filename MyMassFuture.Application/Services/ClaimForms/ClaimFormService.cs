@@ -60,6 +60,16 @@ public sealed partial class ClaimFormService : IClaimFormService
             var draft = DraftFor(index, i.Id);
             return new ClaimFormSummaryDto(i.Id, i.Name, i.ShortName, own is null, draft is not null, (own ?? PublishedFor(index, null))?.Version ?? 0);
         }).ToList();
+
+        // DHE staff also open the standard form itself, first in the list; a college user only sees their own college.
+        if (scope is null)
+        {
+            var standard = FormOwner.Standard;
+            rows.Insert(0, new ClaimFormSummaryDto(
+                ClaimFormIds.Standard, standard.Name, standard.ShortName, UsesStandardForm: false,
+                DraftFor(index, null) is not null, PublishedFor(index, null)?.Version ?? 0));
+        }
+
         return ServiceResult<IReadOnlyList<ClaimFormSummaryDto>>.Ok(rows);
     }
 
@@ -80,8 +90,9 @@ public sealed partial class ClaimFormService : IClaimFormService
     public async Task<ServiceResult<IReadOnlyList<AuditEntryDto>>> GetHistoryAsync(Guid institutionId, CancellationToken cancellationToken)
     {
         if (Denied(institutionId, write: false) is not null) return ServiceResult<IReadOnlyList<AuditEntryDto>>.NotFound();
+        var ownerId = institutionId == ClaimFormIds.Standard ? null : (Guid?)institutionId;
         var index = new ProfileCatalogIndex(await _profiles.LoadCatalogAsync(forUpdate: false, cancellationToken));
-        var templates = index.Catalog.Templates.Where(t => IsClaimForm(t) && t.InstitutionId == institutionId).ToList();
+        var templates = index.Catalog.Templates.Where(t => IsClaimForm(t) && t.InstitutionId == ownerId).ToList();
         var ids = new HashSet<Guid>(templates.Select(t => t.Id));
         foreach (var template in templates)
         {
@@ -90,7 +101,7 @@ public sealed partial class ClaimFormService : IClaimFormService
             {
                 ids.Add(section.Id);
                 ids.UnionWith(section.Questions.Select(p => p.Id));
-                ids.UnionWith(section.Questions.Select(p => p.QuestionId).Where(q => index.Question(q)?.OwnerInstitutionId == institutionId));
+                ids.UnionWith(section.Questions.Select(p => p.QuestionId).Where(q => index.Question(q)?.OwnerInstitutionId == ownerId));
             }
         }
 
@@ -103,7 +114,7 @@ public sealed partial class ClaimFormService : IClaimFormService
     {
         if (Denied(institutionId, write: true) is { } denied) return denied;
         var index = await LoadForUpdateAsync(cancellationToken);
-        var institution = await _profiles.FindInstitutionAsync(institutionId, cancellationToken);
+        var institution = await FindOwnerAsync(institutionId, cancellationToken);
         if (institution is null) return ServiceResult<ClaimFormDto>.NotFound();
 
         var step = EnsureDraft(index, institution, baseVersion: null, "Opened a draft of the claim questions.");
@@ -119,7 +130,7 @@ public sealed partial class ClaimFormService : IClaimFormService
         if (Validate(request, adding: true) is { } invalid) return invalid;
 
         var index = await LoadForUpdateAsync(cancellationToken);
-        var institution = await _profiles.FindInstitutionAsync(institutionId, cancellationToken);
+        var institution = await FindOwnerAsync(institutionId, cancellationToken);
         if (institution is null) return ServiceResult<ClaimFormDto>.NotFound();
         var step = EnsureDraft(index, institution, request.BaseVersion, request.Note ?? $"Added the question \"{request.Label.Trim()}\".");
         if (step.Draft is not { } draft) return step.Failure!;
@@ -135,7 +146,7 @@ public sealed partial class ClaimFormService : IClaimFormService
             FieldType = request.FieldType,
             ChoiceCategory = request.FieldType is ProfileFieldType.SingleChoice or ProfileFieldType.MultiChoice ? request.ChoiceCategory!.Trim() : null,
             IncludeInDelivery = request.IncludeInDelivery,
-            OwnerInstitutionId = institution.Id,
+            OwnerInstitutionId = institution.InstitutionId,
         };
         _profiles.AddQuestion(question);
         var next = section.Questions.Select(p => p.SortOrder).DefaultIfEmpty(0).Max() + 1;
@@ -152,7 +163,7 @@ public sealed partial class ClaimFormService : IClaimFormService
         if (Validate(request, adding: false) is { } invalid) return invalid;
 
         var index = await LoadForUpdateAsync(cancellationToken);
-        var institution = await _profiles.FindInstitutionAsync(institutionId, cancellationToken);
+        var institution = await FindOwnerAsync(institutionId, cancellationToken);
         if (institution is null) return ServiceResult<ClaimFormDto>.NotFound();
         var step = EnsureDraft(index, institution, request.BaseVersion, request.Note ?? "Changed a claim question.");
         if (step.Draft is not { } draft) return step.Failure!;
@@ -168,7 +179,7 @@ public sealed partial class ClaimFormService : IClaimFormService
         {
             // A global question is never edited, and a question an older version still uses is never changed under it: this college gets its own copy.
             var target = question;
-            if (question.OwnerInstitutionId != institution.Id || UsedByOtherForms(index, draft, question.Id))
+            if (question.OwnerInstitutionId != institution.InstitutionId || UsedByOtherForms(index, draft, question.Id))
             {
                 target = CopyQuestion(index, question, institution);
                 RewriteRules(draft, index, question.QuestionKey, target.QuestionKey);
@@ -191,7 +202,7 @@ public sealed partial class ClaimFormService : IClaimFormService
         ArgumentNullException.ThrowIfNull(request);
         if (Denied(institutionId, write: true) is { } denied) return denied;
         var index = await LoadForUpdateAsync(cancellationToken);
-        var institution = await _profiles.FindInstitutionAsync(institutionId, cancellationToken);
+        var institution = await FindOwnerAsync(institutionId, cancellationToken);
         if (institution is null) return ServiceResult<ClaimFormDto>.NotFound();
         var step = EnsureDraft(index, institution, request.BaseVersion, request.Note ?? "Removed a claim question.");
         if (step.Draft is not { } draft) return step.Failure!;
@@ -209,12 +220,13 @@ public sealed partial class ClaimFormService : IClaimFormService
         if (!ReasonRules.IsValid(request.Reason)) return ServiceResult<ClaimFormDto>.Invalid(ErrorCodes.ReasonRequired, "Enter a reason.");
 
         var index = await LoadForUpdateAsync(cancellationToken);
-        var draft = DraftFor(index, institutionId);
+        var ownerId = OwnerIdOf(institutionId);
+        var draft = DraftFor(index, ownerId);
         if (draft is null) return ServiceResult<ClaimFormDto>.Conflict(NoDraft, "There is no draft to publish.");
         if (baseVersion is { } v && v != draft.Version) return StaleDraft();
 
         var reason = request.Reason.Trim();
-        var previous = index.Catalog.Templates.Where(t => IsClaimForm(t) && t.InstitutionId == institutionId && t.Status == PublishStatus.Published).ToList();
+        var previous = index.Catalog.Templates.Where(t => IsClaimForm(t) && t.InstitutionId == ownerId && t.Status == PublishStatus.Published).ToList();
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             // One Published form per college: the old one is retired first.
@@ -238,7 +250,7 @@ public sealed partial class ClaimFormService : IClaimFormService
     {
         if (Denied(institutionId, write: true) is { } denied) return denied;
         var index = await LoadForUpdateAsync(cancellationToken);
-        var draft = DraftFor(index, institutionId);
+        var draft = DraftFor(index, OwnerIdOf(institutionId));
         if (draft is null) return ServiceResult<ClaimFormDto>.Conflict(NoDraft, "There is no draft to discard.");
 
         draft.Status = PublishStatus.Retired;
@@ -253,6 +265,11 @@ public sealed partial class ClaimFormService : IClaimFormService
         if (Denied(institutionId, write: true) is { } denied) return denied;
         if (!ReasonRules.IsValid(request.Reason)) return ServiceResult<ClaimFormDto>.Invalid(ErrorCodes.ReasonRequired, "Enter a reason.");
 
+        if (institutionId == ClaimFormIds.Standard)
+        {
+            return ServiceResult<ClaimFormDto>.Conflict(NoOwnForm, "The DHE standard form is the one colleges are reset to. Change its questions instead.");
+        }
+
         var index = await LoadForUpdateAsync(cancellationToken);
         var own = index.Catalog.Templates
             .Where(t => IsClaimForm(t) && t.InstitutionId == institutionId && (t.Status == PublishStatus.Published || t.Status == PublishStatus.Draft))
@@ -265,13 +282,36 @@ public sealed partial class ClaimFormService : IClaimFormService
         return await ReloadAsync(institutionId, cancellationToken);
     }
 
+    // ---------- whose form ----------
+
+    /// <summary>
+    /// The owner of a form: a college, or DHE itself for the standard form every college without its own form uses. The standard form is
+    /// a template with no college, so its questions and sections have no owner college either (they stay global).
+    /// </summary>
+    private sealed record FormOwner(Guid? InstitutionId, string Code, string Name, string ShortName)
+    {
+        public static readonly FormOwner Standard = new(null, "dhe", "DHE standard form", "DHE");
+
+        public bool IsStandard => InstitutionId is null;
+    }
+
+    private static Guid? OwnerIdOf(Guid institutionId) => institutionId == ClaimFormIds.Standard ? null : institutionId;
+
+    private async Task<FormOwner?> FindOwnerAsync(Guid institutionId, CancellationToken cancellationToken)
+    {
+        if (institutionId == ClaimFormIds.Standard) return FormOwner.Standard;
+        var institution = await _profiles.FindInstitutionAsync(institutionId, cancellationToken);
+        return institution is null ? null : new FormOwner(institution.Id, institution.Code, institution.Name, institution.ShortName);
+    }
+
     // ---------- rules ----------
 
-    /// <summary>Another college is a 404. Only a Program Administrator, or the college's own Institution User, may change a form.</summary>
+    /// <summary>Another college is a 404. Only a Program Administrator, or the college's own Institution User, may change a form. Only a Program Administrator changes the DHE standard.</summary>
     private ServiceResult<ClaimFormDto>? Denied(Guid institutionId, bool write)
     {
         var scope = ConsoleCaller.InstitutionScope(_currentUser);
-        if (scope is not null && scope != institutionId) return ServiceResult<ClaimFormDto>.NotFound();
+        // The standard form belongs to DHE: a college user is told it is not there (they see and change only their own college).
+        if (scope is not null && (institutionId == ClaimFormIds.Standard || scope != institutionId)) return ServiceResult<ClaimFormDto>.NotFound();
         if (write && scope is null && !ConsoleCaller.IsAdministrator(_currentUser))
         {
             return ServiceResult<ClaimFormDto>.Forbidden("Only a Program Administrator or the college can change this form.");
@@ -307,7 +347,7 @@ public sealed partial class ClaimFormService : IClaimFormService
     private static ProfileTemplate? PublishedFor(ProfileCatalogIndex index, Guid? institutionId) =>
         index.Catalog.Templates.FirstOrDefault(t => IsClaimForm(t) && t.Status == PublishStatus.Published && t.InstitutionId == institutionId);
 
-    private static ProfileTemplate? DraftFor(ProfileCatalogIndex index, Guid institutionId) =>
+    private static ProfileTemplate? DraftFor(ProfileCatalogIndex index, Guid? institutionId) =>
         index.Catalog.Templates.FirstOrDefault(t => IsClaimForm(t) && t.Status == PublishStatus.Draft && t.InstitutionId == institutionId);
 
     // ---------- copy on first edit ----------
@@ -319,9 +359,9 @@ public sealed partial class ClaimFormService : IClaimFormService
     /// the sections are copied for the college; the questions stay shared until the college changes their wording.
     /// A caller who loaded a draft that is gone now (<paramref name="baseVersion"/> set, no draft) is told the form changed.
     /// </summary>
-    private DraftStep EnsureDraft(ProfileCatalogIndex index, Institution institution, int? baseVersion, string reason)
+    private DraftStep EnsureDraft(ProfileCatalogIndex index, FormOwner institution, int? baseVersion, string reason)
     {
-        var existing = DraftFor(index, institution.Id);
+        var existing = DraftFor(index, institution.InstitutionId);
         if (existing is not null)
         {
             if (baseVersion is { } v && v != existing.Version) return new DraftStep(null, StaleDraft());
@@ -331,22 +371,24 @@ public sealed partial class ClaimFormService : IClaimFormService
 
         if (baseVersion is not null) return new DraftStep(null, StaleDraft());
 
-        var own = PublishedFor(index, institution.Id);
+        var own = PublishedFor(index, institution.InstitutionId);
         var source = own ?? PublishedFor(index, null);
         if (source is null) return new DraftStep(null, ServiceResult<ClaimFormDto>.NotFound("The DHE standard claim form is not set up yet."));
 
-        var code = index.Catalog.Templates.Where(t => IsClaimForm(t) && t.InstitutionId == institution.Id).Select(t => t.Code).FirstOrDefault()
+        var code = index.Catalog.Templates.Where(t => IsClaimForm(t) && t.InstitutionId == institution.InstitutionId).Select(t => t.Code).FirstOrDefault()
             ?? $"claim_{institution.Code.ToLowerInvariant()}";
         var version = index.Catalog.Templates.Where(t => t.Code == code).Select(t => t.Version).DefaultIfEmpty(0).Max() + 1;
         var draft = new ProfileTemplate
         {
             Id = Guid.NewGuid(),
             Code = code,
-            Name = $"{institution.ShortName} claim questions",
-            Description = $"Asked when a student claims a spot at {institution.ShortName}.",
+            Name = institution.IsStandard ? "DHE standard claim questions" : $"{institution.ShortName} claim questions",
+            Description = institution.IsStandard
+                ? "Asked when a student claims a spot at a college that has no questions of its own."
+                : $"Asked when a student claims a spot at {institution.ShortName}.",
             Purpose = ProfileTemplatePurpose.ClaimQuestions,
             Audience = ProfileAudience.Student,
-            InstitutionId = institution.Id,
+            InstitutionId = institution.InstitutionId,
             Version = version,
             Status = PublishStatus.Draft,
         };
@@ -372,7 +414,7 @@ public sealed partial class ClaimFormService : IClaimFormService
         return new DraftStep(draft, null);
     }
 
-    private ProfileSection AddSection(ProfileCatalogIndex index, ProfileTemplate draft, Institution institution, string baseKey, string title, int sortOrder)
+    private ProfileSection AddSection(ProfileCatalogIndex index, ProfileTemplate draft, FormOwner institution, string baseKey, string title, int sortOrder)
     {
         var section = new ProfileSection
         {
@@ -380,14 +422,14 @@ public sealed partial class ClaimFormService : IClaimFormService
             SectionKey = NewSectionKey(index, baseKey, institution, draft.Version),
             Title = title,
             SortOrder = sortOrder,
-            OwnerInstitutionId = institution.Id,
+            OwnerInstitutionId = institution.InstitutionId,
         };
         _profiles.AddSection(section);
         draft.Sections.Add(new ProfileTemplateSection { TemplateId = draft.Id, SectionId = section.Id, Section = section, SortOrder = sortOrder });
         return section;
     }
 
-    private ProfileQuestion CopyQuestion(ProfileCatalogIndex index, ProfileQuestion source, Institution institution)
+    private ProfileQuestion CopyQuestion(ProfileCatalogIndex index, ProfileQuestion source, FormOwner institution)
     {
         var copy = new ProfileQuestion
         {
@@ -401,7 +443,7 @@ public sealed partial class ClaimFormService : IClaimFormService
             ConfigJson = source.ConfigJson,
             TranslationsJson = null,
             IncludeInDelivery = source.IncludeInDelivery,
-            OwnerInstitutionId = institution.Id,
+            OwnerInstitutionId = institution.InstitutionId,
         };
         _profiles.AddQuestion(copy);
         return copy;
@@ -454,7 +496,7 @@ public sealed partial class ClaimFormService : IClaimFormService
         return slug.Length > KeyBaseMax ? slug[..KeyBaseMax].TrimEnd('_') : slug;
     }
 
-    private static string NewKey(ProfileCatalogIndex index, string baseKey, Institution institution)
+    private static string NewKey(ProfileCatalogIndex index, string baseKey, FormOwner institution)
     {
         var suffix = Separator + institution.Code.ToLowerInvariant();
         var key = baseKey + suffix;
@@ -466,7 +508,7 @@ public sealed partial class ClaimFormService : IClaimFormService
         return key;
     }
 
-    private static string NewSectionKey(ProfileCatalogIndex index, string baseKey, Institution institution, int version)
+    private static string NewSectionKey(ProfileCatalogIndex index, string baseKey, FormOwner institution, int version)
     {
         var stem = $"{baseKey}{Separator}{institution.Code.ToLowerInvariant()}_v{version}";
         var key = stem;
@@ -486,16 +528,17 @@ public sealed partial class ClaimFormService : IClaimFormService
 
     private async Task<ServiceResult<ClaimFormDto>> ReloadAsync(Guid institutionId, CancellationToken cancellationToken)
     {
-        var institution = await _profiles.FindInstitutionAsync(institutionId, cancellationToken);
+        var institution = await FindOwnerAsync(institutionId, cancellationToken);
         if (institution is null) return ServiceResult<ClaimFormDto>.NotFound();
 
         var index = new ProfileCatalogIndex(await _profiles.LoadCatalogAsync(forUpdate: false, cancellationToken));
-        var own = PublishedFor(index, institutionId);
+        var own = PublishedFor(index, institution.InstitutionId);
         var published = own ?? PublishedFor(index, null);
-        var draft = DraftFor(index, institutionId);
-        var canEdit = ConsoleCaller.IsAdministrator(_currentUser) || ConsoleCaller.InstitutionScope(_currentUser) == institutionId;
+        var draft = DraftFor(index, institution.InstitutionId);
+        var canEdit = ConsoleCaller.IsAdministrator(_currentUser)
+            || (!institution.IsStandard && ConsoleCaller.InstitutionScope(_currentUser) == institutionId);
         return ServiceResult<ClaimFormDto>.Ok(new ClaimFormDto(
-            institution.Id, institution.Name, own is null,
+            institutionId, institution.Name, own is null && !institution.IsStandard,
             published is null ? null : Version(index, published), draft is null ? null : Version(index, draft), canEdit));
     }
 

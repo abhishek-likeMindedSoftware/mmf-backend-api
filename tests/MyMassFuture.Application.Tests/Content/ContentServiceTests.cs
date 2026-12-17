@@ -130,6 +130,110 @@ public sealed class ContentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task An_administrator_adds_an_acknowledgment_and_students_see_it_once_it_is_published()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+
+        var created = await Content(erin, s => s.CreateAsync(ContentTypes.Acknowledgments,
+            new CreateContentRequest("media_release", "I allow {{institution}} to contact me.", IsRequired: false), default));
+
+        created.Success.Should().BeTrue(created.Message);
+        created.Data!.Version.Should().Be(1);
+        created.Data.Status.Should().Be(PublishStatus.Draft);
+        created.Data.IsRequired.Should().BeFalse();
+        created.Data.SortOrder.Should().Be(4, "it comes after the three seeded acknowledgments");
+        (await _host.Query(db => db.AuditLogs.CountAsync(a => a.EntityId == created.Data.Id && a.Action == ContentService.AuditCreated))).Should().Be(1);
+
+        // A draft is not shown to students; publishing makes it live.
+        var live = () => _host.Query(db => db.AcknowledgmentTemplates.Where(t => t.Status == PublishStatus.Published).Select(t => t.Code).ToListAsync());
+        (await live()).Should().NotContain("media_release");
+        (await Content(erin, s => s.PublishAsync(ContentTypes.Acknowledgments, created.Data.Id, default))).Success.Should().BeTrue();
+        (await live()).Should().Contain("media_release");
+    }
+
+    [Theory]
+    [InlineData("Bad Code")]
+    [InlineData("1abc")]
+    [InlineData("ab")]
+    [InlineData("")]
+    public async Task A_new_acknowledgment_needs_a_valid_code_and_text(string code)
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+
+        var result = await Content(erin, s => s.CreateAsync(ContentTypes.Acknowledgments, new CreateContentRequest(code, "Text"), default));
+        result.Kind.Should().Be(ServiceResultKind.Invalid);
+
+        var noText = await Content(erin, s => s.CreateAsync(ContentTypes.Acknowledgments, new CreateContentRequest("valid_code", " "), default));
+        noText.Kind.Should().Be(ServiceResultKind.Invalid);
+    }
+
+    [Fact]
+    public async Task A_new_acknowledgment_cannot_reuse_a_code_or_use_an_unknown_merge_field()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+
+        var reused = await Content(erin, s => s.CreateAsync(ContentTypes.Acknowledgments,
+            new CreateContentRequest(AcknowledgmentCodes.OneClaim, "Text"), default));
+        reused.Kind.Should().Be(ServiceResultKind.Conflict);
+        reused.ErrorCode.Should().Be(ContentErrorCodes.KeyExists);
+
+        var unknown = await Content(erin, s => s.CreateAsync(ContentTypes.Acknowledgments,
+            new CreateContentRequest("with_unknown", "Hello {{nickname}}"), default));
+        unknown.ErrorCode.Should().Be(ContentErrorCodes.MergeFieldUnknown);
+    }
+
+    [Fact]
+    public async Task Only_acknowledgments_can_be_created_and_only_administrators_create()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+
+        (await Content(erin, s => s.CreateAsync(ContentTypes.Consents, new CreateContentRequest("new_consent", "Text"), default)))
+            .Kind.Should().Be(ServiceResultKind.Invalid);
+        (await Content(await _host.LuisAsync(), s => s.CreateAsync(ContentTypes.Acknowledgments, new CreateContentRequest("by_analyst", "Text"), default)))
+            .Kind.Should().Be(ServiceResultKind.Forbidden);
+    }
+
+    [Fact]
+    public async Task Retiring_the_live_acknowledgment_takes_it_away_from_students_and_keeps_past_claims()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var live = await AcknowledgmentIdAsync(AcknowledgmentCodes.OneClaim);
+
+        var retired = await Content(erin, s => s.RetireAsync(ContentTypes.Acknowledgments, live, default));
+
+        retired.Success.Should().BeTrue(retired.Message);
+        retired.Data!.Status.Should().Be(PublishStatus.Retired);
+        (await _host.Query(db => db.AcknowledgmentTemplates.CountAsync(t => t.Code == AcknowledgmentCodes.OneClaim && t.Status == PublishStatus.Published))).Should().Be(0);
+        (await _host.Query(db => db.AuditLogs.CountAsync(a => a.EntityId == live && a.Action == ContentService.AuditRetired))).Should().Be(1);
+
+        // The retired version is a record now: it cannot be retired again, and other types cannot be retired at all.
+        (await Content(erin, s => s.RetireAsync(ContentTypes.Acknowledgments, live, default))).ErrorCode.Should().Be(ContentErrorCodes.NotPublished);
+        var block = await BlockIdAsync(ContentBlockKeys.ClaimNextSteps, "en");
+        (await Content(erin, s => s.RetireAsync(ContentTypes.Blocks, block, default))).Kind.Should().Be(ServiceResultKind.Invalid);
+        (await Content(await _host.LuisAsync(), s => s.RetireAsync(ContentTypes.Acknowledgments, live, default))).Kind.Should().Be(ServiceResultKind.Forbidden);
+    }
+
+    [Fact]
+    public async Task A_draft_acknowledgment_can_change_its_position()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var published = await AcknowledgmentIdAsync(AcknowledgmentCodes.InfoAccurate);
+        var draft = (await Content(erin, s => s.NewVersionAsync(ContentTypes.Acknowledgments, published, default))).Data!;
+
+        var saved = await Content(erin, s => s.UpdateAsync(ContentTypes.Acknowledgments, draft.Id, new UpdateContentRequest("Accurate.", IsRequired: true, SortOrder: 1), default));
+        saved.Data!.SortOrder.Should().Be(1);
+
+        var tooHigh = await Content(erin, s => s.UpdateAsync(ContentTypes.Acknowledgments, draft.Id, new UpdateContentRequest("Accurate.", IsRequired: true, SortOrder: 5000), default));
+        tooHigh.Kind.Should().Be(ServiceResultKind.Invalid);
+    }
+
+    [Fact]
     public async Task Unknown_merge_fields_are_blocked_on_save_and_preview()
     {
         await _host.SeedAsync();

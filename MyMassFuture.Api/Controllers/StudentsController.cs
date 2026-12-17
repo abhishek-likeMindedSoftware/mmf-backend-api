@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MyMassFuture.Application.Interfaces.Services;
@@ -23,11 +24,13 @@ public sealed class StudentsController : ApiControllerBase
     private readonly IStudentActionService _actions;
     private readonly IInvitationService _invitations;
     private readonly IStudentImportService _import;
+    private readonly IStudentManageService _manage;
 
     public StudentsController(
-        IStudentImportService import, IStudentGridService students, IStudentRecordService records, IStudent360Service tabs, ICorrectionService corrections, IStudentActionService actions,
+        IStudentManageService manage, IStudentImportService import, IStudentGridService students, IStudentRecordService records, IStudent360Service tabs, ICorrectionService corrections, IStudentActionService actions,
         IInvitationService invitations)
     {
+        _manage = manage;
         _import = import;
         _invitations = invitations;
         _actions = actions;
@@ -41,6 +44,12 @@ public sealed class StudentsController : ApiControllerBase
     [Authorize(Policy = PolicyConstants.Staff)]
     public async Task<ActionResult<ApiResponse<GridResult<StudentRowDto>>>> List([FromQuery] GridQuery query, CancellationToken cancellationToken) =>
         FromResult(await _students.GetPageAsync(query, cancellationToken));
+
+    /// <summary>Adds one student record. Program Administrators only; audited with a reason.</summary>
+    [HttpPost]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<Student360Dto>>> Create([FromBody] CreateStudentRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _manage.CreateAsync(request, cancellationToken), HttpStatusCode.Created);
 
     /// <summary>The distinct values of one column, for its filter checklist.</summary>
     [HttpGet("values")]
@@ -89,6 +98,12 @@ public sealed class StudentsController : ApiControllerBase
     [Authorize(Policy = PolicyConstants.Staff)]
     public async Task<ActionResult<ApiResponse<Student360Dto>>> Get(Guid id, CancellationToken cancellationToken) =>
         FromResult(await _records.GetAsync(id, cancellationToken));
+
+    /// <summary>Deletes a student and their offers (a soft delete). Program Administrators only; audited with a reason.</summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<object>>> Delete(Guid id, [FromBody] ReasonRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _manage.DeleteAsync(id, request, cancellationToken));
 
     [HttpGet("{id:guid}/linking")]
     [Authorize(Policy = PolicyConstants.Staff)]

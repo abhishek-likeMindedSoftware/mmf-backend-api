@@ -44,6 +44,18 @@ public interface IOfferFileRepository
     /// <summary>The students by SASID, the active participating colleges and their active programs.</summary>
     Task<OfferFileLookups> GetLookupsAsync(string termCode, CancellationToken cancellationToken);
 
+    /// <summary>The SASID of an active student, or null when the student is unknown or inactive.</summary>
+    Task<string?> GetStudentSasidAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What one offer typed in by hand is checked against: the one student, the college with this code when it is active and
+    /// participating, and that college's active programs. Unknown ones are left out, so the row check names the problem.
+    /// </summary>
+    Task<OfferFileLookups> GetOfferLookupsAsync(string termCode, Guid studentId, string institutionCode, CancellationToken cancellationToken);
+
+    /// <summary>Whether the student already has an offer from the college for the term that is not superseded.</summary>
+    Task<bool> LiveOfferExistsAsync(Guid termId, Guid studentId, Guid institutionId, CancellationToken cancellationToken);
+
     /// <summary>The term's offers that are not superseded, as keys (no tracking).</summary>
     Task<IReadOnlyList<LiveOffer>> GetLiveOffersAsync(Guid termId, CancellationToken cancellationToken);
 
@@ -67,6 +79,9 @@ public interface IOfferFileRepository
     void AddRecords(IEnumerable<OfferFileRecord> records);
 
     void AddOffers(IEnumerable<Offer> offers);
+
+    /// <summary>Removes the offer with its cost and aid lines (a soft delete on save). The offer is loaded with them.</summary>
+    void RemoveOffer(Offer offer);
 
     /// <summary>Removes aid lines (a soft delete on save).</summary>
     void RemoveAidItems(IEnumerable<AidItem> items);

@@ -49,6 +49,10 @@ public sealed class GuardiansController : ApiControllerBase
     public async Task<ActionResult<ApiResponse<ConsentRequestDto>>> Ask(string claimNumber, [FromBody] AskConsentRequest request, CancellationToken cancellationToken) =>
         FromResult(await _guardians.AskConsentAsync(claimNumber, request, cancellationToken));
 
+    [HttpPost("api/portal/claims/{claimNumber}/guardian-consent")]
+    public async Task<ActionResult<ApiResponse<ConsentRequestDto>>> InviteAndAsk(string claimNumber, [FromBody] InviteAndAskConsentRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _guardians.InviteAndAskConsentAsync(claimNumber, request, cancellationToken), System.Net.HttpStatusCode.Created);
+
     [HttpDelete("api/portal/claims/{claimNumber}/consent-requests/{requestId:guid}")]
     public async Task<ActionResult<ApiResponse<ConsentRequestDto>>> Cancel(string claimNumber, Guid requestId, CancellationToken cancellationToken) =>
         FromResult(await _guardians.CancelConsentRequestAsync(claimNumber, requestId, cancellationToken));

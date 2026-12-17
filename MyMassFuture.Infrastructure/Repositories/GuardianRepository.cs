@@ -40,6 +40,10 @@ public sealed class GuardianRepository : IGuardianRepository
     public Task<bool> HasLiveInviteAsync(Guid studentId, string email, CancellationToken cancellationToken) =>
         _db.GuardianAccesses.AnyAsync(a => a.StudentId == studentId && a.InviteEmail == email && a.Status != GuardianAccessStatus.Revoked, cancellationToken);
 
+    public Task<GuardianAccess?> FindLiveByEmailAsync(Guid studentId, string email, CancellationToken cancellationToken) =>
+        _db.GuardianAccesses.Include(a => a.Guardian)
+            .FirstOrDefaultAsync(a => a.StudentId == studentId && a.InviteEmail == email && a.Status != GuardianAccessStatus.Revoked, cancellationToken);
+
     public Task<ConsentRequest?> FindRequestAsync(Guid claimId, Guid accessId, CancellationToken cancellationToken) =>
         _db.ConsentRequests
             .Include(r => r.ConsentTemplate)

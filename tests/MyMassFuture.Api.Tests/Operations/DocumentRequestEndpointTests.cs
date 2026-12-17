@@ -50,6 +50,28 @@ public sealed class DocumentRequestEndpointTests : IClassFixture<AuthApiFactory>
         (await Send(HttpMethod.Get, $"{Documents}/{Guid.NewGuid()}/file-link", token)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Theory]
+    [InlineData(RoleConstants.SuperAdministrator, HttpStatusCode.OK)]
+    [InlineData(RoleConstants.ProgramAdministrator, HttpStatusCode.OK)]
+    [InlineData(RoleConstants.OperationsAnalyst, HttpStatusCode.OK)]
+    [InlineData(RoleConstants.ReadOnly, HttpStatusCode.Forbidden)]
+    public async Task The_student_picker_is_for_staff_who_can_ask_for_a_document(string role, HttpStatusCode expected)
+    {
+        await _factory.SeedAsync(_ => 0);
+
+        (await Send(HttpMethod.Get, $"{Requests}/students?search=a", TestTokens.Staff(role))).StatusCode.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task The_student_picker_opens_for_a_college_and_not_for_students_or_anonymous_callers()
+    {
+        await _factory.SeedAsync(_ => 0);
+
+        (await Send(HttpMethod.Get, $"{Requests}/students", College(Guid.NewGuid()))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Send(HttpMethod.Get, $"{Requests}/students", TestTokens.Student())).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Get, $"{Requests}/students", token: null)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task A_college_opens_its_own_request_and_another_colleges_request_is_not_found()
     {

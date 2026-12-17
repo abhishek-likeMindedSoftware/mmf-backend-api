@@ -21,7 +21,12 @@ public sealed class OverviewService : IOverviewService
     public const string ActionDeliveredNotAcknowledged = "DeliveredNotAcknowledged";
     public const string ActionDocumentsToReview = "DocumentsToReview";
 
-    private const string WorkQueueRoute = "/work-queue";
+    private const string WorkQueuePath = "/work-queue";
+
+    private static readonly string OpenWorkItemsFilter = $"status:in:{WorkItemStatus.New}|{WorkItemStatus.InProgress}";
+
+    /// <summary>The Work Queue filtered to every open item (the menu badge and the bell link here).</summary>
+    public static readonly string WorkQueueRoute = Route(WorkQueuePath, OpenWorkItemsFilter);
     private const string DeliveriesRoute = "/deliveries";
     private const string DocumentRequestsRoute = "/document-requests";
 
@@ -185,9 +190,9 @@ public sealed class OverviewService : IOverviewService
 
     /// <summary>The Work Queue filtered to the open items of one type, as its count cards link (DataGrid URL state).</summary>
     private static string WorkQueueRouteFor(WorkItemType type) =>
-        Route(WorkQueueRoute, $"status:in:{WorkItemStatus.New}|{WorkItemStatus.InProgress}", $"type:in:{type}");
+        Route(WorkQueuePath, OpenWorkItemsFilter, $"type:in:{type}");
 
     /// <summary>A console route with DataGrid <c>filter</c> parameters (DHE_CONSOLE_PLAN.md section 8.1).</summary>
-    private static string Route(string path, params string[] filters) =>
+    public static string Route(string path, params string[] filters) =>
         $"{path}?{string.Join('&', filters.Select(f => $"filter={Uri.EscapeDataString(f)}"))}";
 }

@@ -25,4 +25,16 @@ public interface IConsoleOfferService
     /// refused (withdraw the claim first); a withdrawn, expired or superseded offer cannot be withdrawn again.
     /// </summary>
     Task<ServiceResult<ConsoleOfferDetailDto>> WithdrawAsync(Guid id, ReasonRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Program Administrator only: adds one offer by hand, checked like an offer file row. It joins the term's published offer file;
+    /// the student gets an in-app notice. A second live offer for the same student, college and term is refused.
+    /// </summary>
+    Task<ServiceResult<ConsoleOfferDetailDto>> CreateAsync(CreateOfferRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Program Administrator only: deletes an offer, with its cost and aid, and keeps it in the audit log (a soft delete). An offer
+    /// with a claim that is not withdrawn is refused.
+    /// </summary>
+    Task<ServiceResult> DeleteAsync(Guid id, ReasonRequest request, CancellationToken cancellationToken);
 }

@@ -18,8 +18,13 @@ public sealed class ClaimListRowDto
     public DateTime? SubmittedAt { get; init; }
 }
 
+/// <summary>
+/// The student on a claim. <see cref="StudentId"/> (the link to Student 360) is null for a college user; <see cref="RequestStudentId"/> is
+/// always set, so a college can ask this student for a document from the claim page (the API checks the claim or offer again on create).
+/// </summary>
 public sealed record ConsoleClaimStudentDto(
-    Guid? StudentId, string FirstName, string LastName, string? PreferredName, string SasidLast4, string? Email, string? MobilePhone, string HighSchool, int ClassYear);
+    Guid? StudentId, string FirstName, string LastName, string? PreferredName, string SasidLast4, string? Email, string? MobilePhone, string HighSchool, int ClassYear,
+    Guid RequestStudentId);
 
 public sealed record ConsoleClaimAnswerDto(string Section, string Question, string Answer);
 
@@ -54,6 +59,7 @@ public sealed record ConsoleClaimDetailDto(
     string? WithdrawReason,
     bool CanAcknowledge,
     IReadOnlyList<ConsoleClaimAnswerDto> CollegeAnswers,
+    IReadOnlyList<ConsoleClaimAnswerDto> ProfileAnswers,
     IReadOnlyList<ConsoleClaimAcknowledgmentDto> Acknowledgments,
     IReadOnlyList<ConsoleClaimEventDto> Events,
     IReadOnlyList<ConsoleClaimDeliveryDto> Deliveries);

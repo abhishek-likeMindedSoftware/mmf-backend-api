@@ -24,7 +24,8 @@ internal sealed record ContentFields(
     string? Page = null,
     bool? IsRequired = null,
     ConsentParty? AppliesTo = null,
-    bool? Under18Only = null);
+    bool? Under18Only = null,
+    int? SortOrder = null);
 
 /// <summary>One version, read without tracking.</summary>
 internal sealed record ContentSnapshot(ContentRowDto Row, ContentFields Fields);
@@ -46,6 +47,15 @@ internal interface IContentKind
 
     /// <summary>"Acknowledgments", for messages.</summary>
     string Plural { get; }
+
+    /// <summary>Whether DHE can add a new item of the type (acknowledgments only).</summary>
+    bool Creatable { get; }
+
+    /// <summary>Whether DHE can take the Published version out of use without a replacement (acknowledgments only).</summary>
+    bool Retirable { get; }
+
+    /// <summary>Adds the first Draft (version 1) of a new item; the caller has checked the code and fields and saves.</summary>
+    Task<Guid> CreateDraftAsync(CreateContentRequest request, ContentContext context, CancellationToken cancellationToken);
 
     IReadOnlyList<string> AllowedFields { get; }
 
@@ -92,7 +102,14 @@ internal abstract class ContentKind<TEntity> : IContentKind
 
     public virtual bool Translatable => false;
 
+    public virtual bool Creatable => false;
+
+    public virtual bool Retirable => false;
+
     public abstract string Plural { get; }
+
+    public virtual Task<Guid> CreateDraftAsync(CreateContentRequest request, ContentContext context, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"{Plural} cannot be created in the console.");
 
     public virtual IReadOnlyList<string> AllowedFields => MergeFields.Student;
 
@@ -257,7 +274,7 @@ internal sealed class ContentBlockKind : ContentKind<ContentBlock>
     };
 
     protected override Expression<Func<ContentBlock, ContentFields>> FieldsProjection =>
-        b => new ContentFields(b.BodyMarkdown, b.Title, null, b.Page, null, null, null);
+        b => new ContentFields(b.BodyMarkdown, b.Title, null, b.Page, null, null, null, null);
 
     protected override IQueryable<ContentBlock> SameItem(IQueryable<ContentBlock> query, string key, string language) =>
         query.Where(b => b.Key == key && b.Language == language);
@@ -294,6 +311,8 @@ internal sealed class ContentBlockKind : ContentKind<ContentBlock>
 
 internal sealed class AcknowledgmentKind : ContentKind<AcknowledgmentTemplate>
 {
+    public const int SortOrderMax = 1000;
+
     public override string Type => ContentTypes.Acknowledgments;
 
     public override string Format => ContentFormats.Text;
@@ -314,7 +333,36 @@ internal sealed class AcknowledgmentKind : ContentKind<AcknowledgmentTemplate>
     };
 
     protected override Expression<Func<AcknowledgmentTemplate, ContentFields>> FieldsProjection =>
-        a => new ContentFields(a.Text, null, null, null, a.IsRequired, null, null);
+        a => new ContentFields(a.Text, null, null, null, a.IsRequired, null, null, a.SortOrder);
+
+    public override bool Creatable => true;
+
+    public override bool Retirable => true;
+
+    public override async Task<Guid> CreateDraftAsync(CreateContentRequest request, ContentContext context, CancellationToken cancellationToken)
+    {
+        var draft = new AcknowledgmentTemplate
+        {
+            Id = Guid.NewGuid(),
+            Version = 1,
+            Status = PublishStatus.Draft,
+            Code = request.Code,
+            Text = request.Body.Trim(),
+            IsRequired = request.IsRequired ?? true,
+            SortOrder = request.SortOrder ?? await NextSortOrderAsync(context, cancellationToken),
+        };
+        context.Data.Add(draft);
+        return draft.Id;
+    }
+
+    /// <summary>One after the highest position in use, so a new acknowledgment comes last until DHE moves it.</summary>
+    private static async Task<int> NextSortOrderAsync(ContentContext context, CancellationToken cancellationToken)
+    {
+        var highest = await context.Query.ToListAsync(
+            context.Data.Query<AcknowledgmentTemplate>().OrderByDescending(a => a.SortOrder).Select(a => a.SortOrder).Take(1),
+            cancellationToken);
+        return highest.Count == 0 ? 1 : highest[0] + 1;
+    }
 
     protected override IQueryable<AcknowledgmentTemplate> SameItem(IQueryable<AcknowledgmentTemplate> query, string key, string language) =>
         query.Where(a => a.Code == key);
@@ -325,6 +373,11 @@ internal sealed class AcknowledgmentKind : ContentKind<AcknowledgmentTemplate>
         {
             errors["isRequired"] = ["Choose whether students must accept it."];
         }
+
+        if (request.SortOrder is < 0 or > SortOrderMax)
+        {
+            errors["sortOrder"] = [$"Enter a position from 0 to {SortOrderMax:N0}."];
+        }
     }
 
     public override IReadOnlyList<string?> Texts(ContentFields fields) => [fields.Body];
@@ -333,6 +386,10 @@ internal sealed class AcknowledgmentKind : ContentKind<AcknowledgmentTemplate>
     {
         entity.Text = request.Body.Trim();
         entity.IsRequired = request.IsRequired!.Value;
+        if (request.SortOrder is { } sortOrder)
+        {
+            entity.SortOrder = sortOrder;
+        }
     }
 
     protected override void CopyTo(AcknowledgmentTemplate source, AcknowledgmentTemplate draft, string language)
@@ -366,7 +423,7 @@ internal sealed class ConsentKind : ContentKind<ConsentTemplate>
     };
 
     protected override Expression<Func<ConsentTemplate, ContentFields>> FieldsProjection =>
-        c => new ContentFields(c.Text, null, null, null, null, c.AppliesTo, c.Under18Only);
+        c => new ContentFields(c.Text, null, null, null, null, c.AppliesTo, c.Under18Only, null);
 
     protected override IQueryable<ConsentTemplate> SameItem(IQueryable<ConsentTemplate> query, string key, string language) =>
         query.Where(c => c.Code == key);
@@ -428,7 +485,7 @@ internal sealed class EmailTemplateKind : ContentKind<EmailTemplate>
     };
 
     protected override Expression<Func<EmailTemplate, ContentFields>> FieldsProjection =>
-        e => new ContentFields(e.BodyHtml, null, e.Subject, null, null, null, null);
+        e => new ContentFields(e.BodyHtml, null, e.Subject, null, null, null, null, null);
 
     protected override IQueryable<EmailTemplate> SameItem(IQueryable<EmailTemplate> query, string key, string language) =>
         query.Where(e => e.Code == key && e.Language == language);

@@ -43,4 +43,13 @@ public interface IStudentRepository
 
     /// <summary>One logged email of the student with its body, or null when it is not about this student.</summary>
     Task<NotificationLogDetailDto?> GetNotificationLogEntryAsync(Guid studentId, Guid logId, CancellationToken cancellationToken);
+
+    /// <summary>Whether the student has a claim that is not withdrawn.</summary>
+    Task<bool> HasActiveClaimAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>Every offer of the student, tracked, with its cost and aid lines.</summary>
+    Task<IReadOnlyList<Offer>> FindOffersForUpdateAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>Removes the student and the offers with their cost and aid (a soft delete on save).</summary>
+    void RemoveWithOffers(Student student, IEnumerable<Offer> offers);
 }

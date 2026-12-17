@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Repositories;
@@ -28,7 +29,13 @@ public sealed class ContentService : IContentService
     public const string ActionNewVersion = "NewVersion";
     public const string ActionPublish = "Publish";
     public const string ActionTranslate = "Translate";
+    public const string ActionRetire = "Retire";
     public const string AuditPublished = "Content.Published";
+    public const string AuditCreated = "Content.Created";
+    public const string AuditRetired = "Content.Retired";
+
+    /// <summary>A new item's code: lowercase letters, digits and underscores, starting with a letter (the column holds 40).</summary>
+    private static readonly Regex CodePattern = new("^[a-z][a-z0-9_]{2,39}$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private const string NoEditor = "Only a Program Administrator can change content.";
     private const string DeadlineFormat = "MMMM d, yyyy";
@@ -123,13 +130,86 @@ public sealed class ContentService : IContentService
             return ServiceResult<ContentDetailDto>.ValidationFailed(errors);
         }
 
-        var proposed = new ContentFields(request.Body, request.Title, request.Subject, request.Page, request.IsRequired, request.AppliesTo, request.Under18Only);
+        var proposed = new ContentFields(request.Body, request.Title, request.Subject, request.Page, request.IsRequired, request.AppliesTo, request.Under18Only, request.SortOrder);
         if (UnknownFields(kind, kind.Texts(proposed)) is { } unknown)
         {
             return ServiceResult<ContentDetailDto>.FailedFrom(unknown);
         }
 
         await kind.ApplyAsync(id, request, Context, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await DetailAsync(kind, id, cancellationToken);
+    }
+
+    public async Task<ServiceResult<ContentDetailDto>> CreateAsync(string type, CreateContentRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (Write(type, out var kind) is { } failure)
+        {
+            return ServiceResult<ContentDetailDto>.FailedFrom(failure);
+        }
+
+        if (!kind.Creatable)
+        {
+            return ServiceResult<ContentDetailDto>.ValidationFailed(TypeError($"{kind.Plural} cannot be added here."));
+        }
+
+        var code = (request.Code ?? string.Empty).Trim();
+        var body = request.Body ?? string.Empty;
+        var errors = new Dictionary<string, string[]>(kind.Validate(new UpdateContentRequest(body, IsRequired: request.IsRequired ?? true, SortOrder: request.SortOrder)), StringComparer.Ordinal);
+        if (!CodePattern.IsMatch(code))
+        {
+            errors["code"] = ["Use 3 to 40 lowercase letters, digits or underscores, starting with a letter."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ServiceResult<ContentDetailDto>.ValidationFailed(errors);
+        }
+
+        if (UnknownFields(kind, kind.Texts(new ContentFields(body))) is { } unknown)
+        {
+            return ServiceResult<ContentDetailDto>.FailedFrom(unknown);
+        }
+
+        if ((await kind.VersionsAsync(code, ContentLanguages.Default, Context, cancellationToken)).Count > 0)
+        {
+            return ServiceResult<ContentDetailDto>.Conflict(ContentErrorCodes.KeyExists, "An item with this code already exists. Choose another code.");
+        }
+
+        var id = await kind.CreateDraftAsync(request with { Code = code }, Context, cancellationToken);
+        var created = (await kind.TrackAsync(id, Context, cancellationToken))!;
+        _auditContext.AddAction(AuditCreated, created.GetType().Name, id, "Code", newValue: code);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await DetailAsync(kind, id, cancellationToken);
+    }
+
+    public async Task<ServiceResult<ContentDetailDto>> RetireAsync(string type, Guid id, CancellationToken cancellationToken)
+    {
+        if (Write(type, out var kind) is { } failure)
+        {
+            return ServiceResult<ContentDetailDto>.FailedFrom(failure);
+        }
+
+        var item = await kind.FindAsync(id, Context, cancellationToken);
+        if (item is null)
+        {
+            return ServiceResult<ContentDetailDto>.NotFound();
+        }
+
+        if (!kind.Retirable)
+        {
+            return ServiceResult<ContentDetailDto>.ValidationFailed(TypeError($"{kind.Plural} cannot be retired."));
+        }
+
+        if (item.Row.Status != PublishStatus.Published)
+        {
+            return ServiceResult<ContentDetailDto>.Conflict(ContentErrorCodes.NotPublished, "Only the live version can be retired.");
+        }
+
+        var entity = (await kind.TrackAsync(id, Context, cancellationToken))!;
+        entity.Status = PublishStatus.Retired;
+        _auditContext.AddAction(AuditRetired, entity.GetType().Name, entity.Id, nameof(VersionedContent.Version), newValue: entity.Version.ToString(CultureInfo.InvariantCulture));
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await DetailAsync(kind, id, cancellationToken);
     }
@@ -357,6 +437,7 @@ public sealed class ContentService : IContentService
             Subject = fields.Subject,
             Page = fields.Page,
             IsRequired = fields.IsRequired,
+            SortOrder = fields.SortOrder,
             AppliesTo = fields.AppliesTo,
             Under18Only = fields.Under18Only,
             MergeFields = kind.AllowedFields,
@@ -372,12 +453,14 @@ public sealed class ContentService : IContentService
         var draft = versions.FirstOrDefault(v => v.Status == PublishStatus.Draft);
         string? Why(string? otherwise) => editor ? otherwise : NoEditor;
         var translateWhy = !kind.Translatable ? NotTranslatable(kind) : languageLeft ? null : "This item already exists in every language.";
+        var retireWhy = !kind.Retirable ? $"{kind.Plural} cannot be retired." : row.Status == PublishStatus.Published ? null : "Only the live version can be retired.";
         return
         [
             new(ActionEdit, editor && isDraft, Why(isDraft ? null : "Only a draft can be changed. Create a new version first.")),
             new(ActionNewVersion, editor && draft is null, Why(draft is null ? null : $"Version {draft.Version} is already a draft.")),
             new(ActionPublish, editor && isDraft, Why(isDraft ? null : "Only a draft can be published.")),
             new(ActionTranslate, editor && translateWhy is null, Why(translateWhy)),
+            new(ActionRetire, editor && retireWhy is null, Why(retireWhy)),
         ];
     }
 
@@ -402,6 +485,8 @@ public sealed class ContentService : IContentService
     }
 
     private static string NotTranslatable(IContentKind kind) => $"{kind.Plural} have one language. Students see them in English.";
+
+    private static Dictionary<string, string[]> TypeError(string message) => new(StringComparer.Ordinal) { ["type"] = [message] };
 
     private static Dictionary<string, string[]> LanguageError(string message) => new(StringComparer.Ordinal) { ["language"] = [message] };
 

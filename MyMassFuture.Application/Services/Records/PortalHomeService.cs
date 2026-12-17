@@ -75,6 +75,8 @@ public sealed class PortalHomeService : IPortalHomeService
     public async Task<ServiceResult<NavCountsDto>> NavCountsAsync(CancellationToken cancellationToken)
     {
         if (_currentUser.StudentId is not { } studentId) return ServiceResult<NavCountsDto>.Forbidden();
+        // The open task count must match the checklist, so steps the student just finished are ticked off first.
+        if (!_currentUser.IsPreview) await _tasks.EnsureAsync(studentId, cancellationToken);
         return ServiceResult<NavCountsDto>.Ok(new NavCountsDto(
             await _records.CountOpenTasksAsync(studentId, cancellationToken), await _records.CountDocumentsToActOnAsync(studentId, cancellationToken),
             await _records.CountUnreadMessagesAsync(studentId, cancellationToken), await _records.CountUnreadNotificationsAsync(studentId, cancellationToken)));

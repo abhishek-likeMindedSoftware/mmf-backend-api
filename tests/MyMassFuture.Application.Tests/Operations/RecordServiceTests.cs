@@ -115,6 +115,44 @@ public sealed class RecordServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Steps_the_student_already_took_tick_themselves_off_and_the_rest_stay_open()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya-fresh");
+        TaskDto Find(IReadOnlyList<TaskDto> tasks, string title) => tasks.Single(t => t.Title == title);
+
+        var before = (await As(maya, r => r.Tasks.ListAsync(default))).Data!;
+        Find(before, "Review your offers").Status.Should().Be(StudentTaskStatus.NotStarted);
+        Find(before, "Make a cost plan").Status.Should().Be(StudentTaskStatus.NotStarted);
+
+        var offerId = await _host.Query(db => db.Offers.Where(o => o.StudentId == maya).Select(o => o.Id).FirstAsync());
+        await _host.Query(async db =>
+        {
+            db.OfferStudentActions.Add(new OfferStudentAction { StudentId = maya, OfferId = offerId, FirstViewedAt = Now, LastViewedAt = Now });
+            db.AffordabilityPlans.Add(new AffordabilityPlan { StudentId = maya, OfferId = offerId, LastSavedAt = Now });
+            return await db.SaveChangesAsync();
+        });
+
+        var after = (await As(maya, r => r.Tasks.ListAsync(default))).Data!;
+        Find(after, "Review your offers").Status.Should().Be(StudentTaskStatus.Done);
+        Find(after, "Make a cost plan").Status.Should().Be(StudentTaskStatus.Done);
+        // Comparing leaves no record: it stays open until the student ticks it or claims a spot.
+        Find(after, "Compare your top choices").Status.Should().Be(StudentTaskStatus.NotStarted);
+    }
+
+    [Fact]
+    public async Task Opening_the_email_link_finds_no_welcome_task_before_a_claim_is_submitted()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya-fresh");
+
+        var result = await As(maya, r => r.Tasks.MarkWelcomeEmailOpenedAsync(default));
+
+        result.Success.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.NotFound);
+    }
+
+    [Fact]
     public async Task One_student_cannot_tick_off_another_students_task()
     {
         await _host.SeedAsync();
@@ -150,7 +188,7 @@ public sealed class RecordServiceTests : IDisposable
         (await reader.ReadToEndAsync()).Should().StartWith("%PDF");
 
         // This storage has no URLs, so the link tells the app to use /file.
-        var link = await As(maya, r => r.Documents.LinkAsync(upload.Data.Id, default));
+        var link = await As(maya, r => r.Documents.LinkAsync(upload.Data.Id, false, default));
         link.Data!.Url.Should().BeNull();
         link.Data.FileName.Should().Be("transcript.pdf");
     }
@@ -176,7 +214,7 @@ public sealed class RecordServiceTests : IDisposable
         var other = await _host.Query(db => db.Students.Where(s => s.Id != maya).Select(s => s.Id).FirstAsync());
 
         (await As(other, r => r.Documents.OpenAsync(doc.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
-        (await As(other, r => r.Documents.LinkAsync(doc.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+        (await As(other, r => r.Documents.LinkAsync(doc.Id, false, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
         (await As(other, r => r.Documents.DeleteAsync(doc.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
 
         await _host.Query(async db =>
@@ -477,6 +515,68 @@ public sealed class RecordServiceTests : IDisposable
         fromCollege.Success.Should().BeTrue(fromCollege.Message);
         (await AsStaff(other, c => Docs(c, other).GetPageAsync(new GridQuery(), default))).Data!.Items.Should().BeEmpty();
         (await AsStaff(other, c => Docs(c, other).AcceptAsync(fromCollege.Data!.Request.Id, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+    }
+
+    [Fact]
+    public async Task The_request_picker_lists_a_colleges_claimed_students_and_every_student_for_staff()
+    {
+        await _host.SeedAsync();
+        var luis = await _host.LuisAsync();
+        var readOnly = await _host.ReadOnlyAsync();
+
+        // Two students with an offer at one college and no claim yet: one claims (Delivered), the other only started (Draft).
+        Guid college, claimed, draftOnly;
+        await using (var db = _host.Db.NewContext())
+        {
+            var offers = await db.Offers
+                .Where(o => o.Term.IsCurrent && o.Status == OfferStatus.Available && !db.Claims.Any(c => c.StudentId == o.StudentId))
+                .OrderBy(o => o.InstitutionId).ThenBy(o => o.Id)
+                .Select(o => new { o.Id, o.StudentId, o.InstitutionId, o.TermId })
+                .ToListAsync();
+            var group = offers.GroupBy(o => o.InstitutionId).First(g => g.Select(o => o.StudentId).Distinct().Count() >= 2).ToList();
+            var first = group[0];
+            var second = group.First(o => o.StudentId != first.StudentId);
+            college = first.InstitutionId;
+            claimed = first.StudentId;
+            draftOnly = second.StudentId;
+            db.Claims.Add(new Claim
+            {
+                ClaimNumber = "DA-2027-99801", StudentId = first.StudentId, OfferId = first.Id, InstitutionId = college, TermId = first.TermId,
+                Status = ClaimStatus.Delivered, LastSavedAt = Now, SubmittedAt = Now,
+            });
+            db.Claims.Add(new Claim
+            {
+                ClaimNumber = "DA-2027-99802", StudentId = second.StudentId, OfferId = second.Id, InstitutionId = college, TermId = second.TermId,
+                Status = ClaimStatus.Draft, LastSavedAt = Now,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var expected = await _host.Query(db => db.Claims
+            .Where(c => c.InstitutionId == college && (c.Status == ClaimStatus.Submitted || c.Status == ClaimStatus.Delivered || c.Status == ClaimStatus.Acknowledged))
+            .Select(c => c.StudentId).Distinct().ToListAsync());
+
+        var own = CollegeUser(college);
+        var fromCollege = (await AsStaff(own, c => Docs(c, own).GetStudentOptionsAsync(null, default))).Data!;
+        fromCollege.Select(o => o.StudentId).Should().BeEquivalentTo(expected);
+        fromCollege.Should().Contain(o => o.StudentId == claimed && o.Detail.StartsWith("Claim DA-2027-99801, Delivered"));
+        fromCollege.Should().NotContain(o => o.StudentId == draftOnly).And.OnlyContain(o => !o.Detail.Contains("SASID"));
+
+        var byClaim = (await AsStaff(own, c => Docs(c, own).GetStudentOptionsAsync("99801", default))).Data!;
+        byClaim.Should().ContainSingle().Which.StudentId.Should().Be(claimed);
+
+        // Another college sees none of them.
+        var otherCollege = await _host.Query(db => db.Institutions.Where(i => i.Id != college).Select(i => i.Id).FirstAsync());
+        var other = CollegeUser(otherCollege);
+        (await AsStaff(other, c => Docs(c, other).GetStudentOptionsAsync(null, default))).Data!.Select(o => o.StudentId).Should().NotContain(claimed);
+
+        // DHE staff pick from every student, told apart by the SASID's last digits; a long list is capped and a search narrows it.
+        var all = (await AsStaff(luis, c => Docs(c, luis).GetStudentOptionsAsync(null, default))).Data!;
+        all.Should().HaveCount(50).And.OnlyContain(o => o.Detail.StartsWith("SASID ending "));
+        var name = await _host.Query(db => db.Students.Where(s => s.Id == draftOnly).Select(s => s.LastName).SingleAsync());
+        (await AsStaff(luis, c => Docs(c, luis).GetStudentOptionsAsync(name, default))).Data!.Should().Contain(o => o.StudentId == draftOnly);
+
+        (await AsStaff(readOnly, c => Docs(c, readOnly).GetStudentOptionsAsync(null, default))).ErrorCode.Should().Be(ErrorCodes.Forbidden);
     }
 
     private ConsoleDocumentService Docs(TestDbContext context, FakeCurrentUser user) =>

@@ -9,6 +9,12 @@ public static class ContentErrorCodes
     /// <summary>A draft of this key (and language) already exists.</summary>
     public const string DraftExists = "CONTENT_DRAFT_EXISTS";
 
+    /// <summary>Only the Published version can be retired.</summary>
+    public const string NotPublished = "CONTENT_NOT_PUBLISHED";
+
+    /// <summary>A new item's code is already used by another item of the type.</summary>
+    public const string KeyExists = "CONTENT_KEY_EXISTS";
+
     /// <summary>The key already has a version in that language.</summary>
     public const string TranslationExists = "CONTENT_TRANSLATION_EXISTS";
 

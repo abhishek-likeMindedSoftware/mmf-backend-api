@@ -172,6 +172,19 @@ internal sealed class OperationsTestHost : IDisposable
         return await act(service);
     }
 
+    public async Task<T> StudentManage<T>(FakeCurrentUser user, Func<IStudentManageService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var students = new StudentRepository(context);
+        var records = new StudentRecordService(
+            students, new LinkingRepository(context), new AccountRepository(context), new UnitOfWork(context), user, Db.AuditContext, Db.Clock);
+        var service = new StudentManageService(
+            students, records, new InvitationRepository(context), new StudentImportRepository(context), new UnitOfWork(context), user,
+            Db.AuditContext, Db.Clock);
+        return await act(service);
+    }
+
     /// <summary>The signing settings of the test tokens; "View as student" tokens are checked against them.</summary>
     public static readonly JwtSettings Jwt = new()
     {
@@ -259,8 +272,18 @@ internal sealed class OperationsTestHost : IDisposable
         Db.CurrentUser = user;
         await using var context = Db.NewContext();
         var service = new ConsoleOfferService(
-            new OfferFileRepository(context), new RecordsRepository(context), new UnitOfWork(context), user, Db.AuditContext, Db.Clock, Grid(context),
+            new OfferFileRepository(context), new ReferenceRepository(context), new RecordsRepository(context), new UnitOfWork(context), user, Db.AuditContext, Db.Clock, Grid(context),
             new EfGridQueryExecutor());
+        return await act(service);
+    }
+
+    public async Task<T> Institutions<T>(FakeCurrentUser user, Func<IInstitutionDetailService, Task<T>> act)
+    {
+        Db.CurrentUser = user;
+        await using var context = Db.NewContext();
+        var service = new InstitutionDetailService(
+            new InstitutionRepository(context), new ReferenceDataRepository(context), new ReferenceRepository(context), new OfferFileRepository(context),
+            new ClaimRepository(context), new EfGridQueryExecutor(), Grid(context), user);
         return await act(service);
     }
 

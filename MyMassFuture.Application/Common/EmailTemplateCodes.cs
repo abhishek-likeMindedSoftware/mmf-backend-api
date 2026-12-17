@@ -8,6 +8,8 @@ public static class EmailTemplateCodes
     public const string LinkInvitation = "link_invitation";
     public const string GuardianInvite = "guardian_invite";
     public const string GuardianConsent = "guardian_consent";
+    /// <summary>One email for a guardian who is new: register in the portal, then give consent.</summary>
+    public const string GuardianInviteConsent = "guardian_invite_consent";
     public const string DocumentReturned = "document_returned";
     public const string NewMessage = "new_message";
     public const string NewOffer = "new_offer";

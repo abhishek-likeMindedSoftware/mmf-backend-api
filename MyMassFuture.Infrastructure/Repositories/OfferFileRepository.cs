@@ -138,6 +138,44 @@ public sealed class OfferFileRepository : IOfferFileRepository
             programs.Select(p => (p.InstitutionId, new OfferFileProgram(p.Id, p.Code, p.Name, p.DirectAdmissionEligible))));
     }
 
+    public Task<string?> GetStudentSasidAsync(Guid studentId, CancellationToken cancellationToken) =>
+        _db.Students.AsNoTracking().Where(s => s.Id == studentId && s.IsActive).Select(s => s.Sasid).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<OfferFileLookups> GetOfferLookupsAsync(
+        string termCode, Guid studentId, string institutionCode, CancellationToken cancellationToken)
+    {
+        var student = await _db.Students.AsNoTracking()
+            .Where(s => s.Id == studentId && s.IsActive)
+            .Select(s => new { s.Id, s.Sasid, s.FirstName, s.LastName, s.PreferredName })
+            .FirstOrDefaultAsync(cancellationToken);
+        var institution = await _db.Institutions.AsNoTracking()
+            .Where(i => i.IsActive && i.IsParticipating && i.Code == institutionCode)
+            .Select(i => new OfferFileInstitution(i.Id, i.Code, i.ShortName))
+            .FirstOrDefaultAsync(cancellationToken);
+        var programs = institution is null
+            ? []
+            : await _db.Programs.AsNoTracking()
+                .Where(p => p.IsActive && p.InstitutionId == institution.Id)
+                .Select(p => new { p.InstitutionId, p.Id, p.Code, p.Name, p.DirectAdmissionEligible })
+                .ToListAsync(cancellationToken);
+
+        return new OfferFileLookups(
+            termCode,
+            student is null
+                ? new Dictionary<string, OfferFileStudent>()
+                : new Dictionary<string, OfferFileStudent>
+                {
+                    [student.Sasid] = new(student.Id, $"{student.PreferredName ?? student.FirstName} {student.LastName}"),
+                },
+            institution is null ? [] : [institution],
+            programs.Select(p => (p.InstitutionId, new OfferFileProgram(p.Id, p.Code, p.Name, p.DirectAdmissionEligible))));
+    }
+
+    public Task<bool> LiveOfferExistsAsync(Guid termId, Guid studentId, Guid institutionId, CancellationToken cancellationToken) =>
+        _db.Offers.AsNoTracking().AnyAsync(
+            o => o.TermId == termId && o.StudentId == studentId && o.InstitutionId == institutionId && o.Status != OfferStatus.Superseded,
+            cancellationToken);
+
     public async Task<IReadOnlyList<LiveOffer>> GetLiveOffersAsync(Guid termId, CancellationToken cancellationToken) =>
         await _db.Offers.AsNoTracking()
             .Where(o => o.TermId == termId && o.Status != OfferStatus.Superseded)
@@ -186,6 +224,18 @@ public sealed class OfferFileRepository : IOfferFileRepository
     public void AddRecords(IEnumerable<OfferFileRecord> records) => _db.OfferFileRecords.AddRange(records);
 
     public void AddOffers(IEnumerable<Offer> offers) => _db.Offers.AddRange(offers);
+
+    public void RemoveOffer(Offer offer)
+    {
+        ArgumentNullException.ThrowIfNull(offer);
+        _db.AidItems.RemoveRange(offer.AidItems);
+        if (offer.Cost is not null)
+        {
+            _db.OfferCosts.Remove(offer.Cost);
+        }
+
+        _db.Offers.Remove(offer);
+    }
 
     public void RemoveAidItems(IEnumerable<AidItem> items) => _db.AidItems.RemoveRange(items);
 

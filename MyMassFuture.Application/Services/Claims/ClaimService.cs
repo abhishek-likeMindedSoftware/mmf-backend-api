@@ -233,7 +233,9 @@ public sealed partial class ClaimService : IClaimService
             }
 
             // Replace what was saved: the student can change their mind until they submit.
-            claim.Acknowledgments.Where(a => !accepted.Contains(a.AcknowledgmentTemplate.Code)).ToList().ForEach(a => claim.Acknowledgments.Remove(a));
+            // A row for a version DHE has since replaced or retired goes too: the student accepts today's wording again.
+            var currentIds = acknowledgments.Select(t => t.Id).ToHashSet();
+            claim.Acknowledgments.Where(a => !accepted.Contains(a.AcknowledgmentTemplate.Code) || !currentIds.Contains(a.AcknowledgmentTemplateId)).ToList().ForEach(a => claim.Acknowledgments.Remove(a));
             foreach (var template in acknowledgments.Where(t => accepted.Contains(t.Code)))
             {
                 if (claim.Acknowledgments.Any(a => a.AcknowledgmentTemplateId == template.Id)) continue;
@@ -283,11 +285,18 @@ public sealed partial class ClaimService : IClaimService
 
     private sealed record StepCheck(string Key, string Title, bool Valid, string Message);
 
+    /// <summary>The codes the student accepted in today's Published wording; a version DHE has since replaced does not count.</summary>
+    private static HashSet<string> AcceptedCurrentCodes(Claim claim, ClaimContext ctx)
+    {
+        var currentIds = ctx.Acknowledgments.Select(t => t.Id).ToHashSet();
+        return claim.Acknowledgments.Where(a => currentIds.Contains(a.AcknowledgmentTemplateId)).Select(a => a.AcknowledgmentTemplate.Code).ToHashSet();
+    }
+
     /// <summary>The wizard steps in the order the student sees them. "Questions from the college" appears only when the college form has visible questions.</summary>
     private static List<StepCheck> Steps(Claim claim, ClaimContext ctx)
     {
         var requiredAcknowledgments = ctx.Acknowledgments.Where(a => a.IsRequired).Select(a => a.Code);
-        var acceptedCodes = claim.Acknowledgments.Select(a => a.AcknowledgmentTemplate.Code).ToHashSet();
+        var acceptedCodes = AcceptedCurrentCodes(claim, ctx);
         var consentGranted = claim.Consents.Any(c => c.GrantedBy == ConsentParty.Student && c.ConsentTemplate.Code == ConsentCodes.ShareWithInstitution);
 
         var steps = new List<StepCheck>
@@ -324,7 +333,7 @@ public sealed partial class ClaimService : IClaimService
         {
             blockers.Add(ctx.Guardian is not null
                 ? new(GuardianConsentRequired, "Ask a parent or guardian to give consent before you submit.")
-                : new(NoGuardian, "You need a parent or guardian to give consent. Invite one in Family Access, or contact DHE for help."));
+                : new(NoGuardian, "You need a parent or guardian to give consent. Add one on this page, or contact DHE for help."));
         }
 
         return blockers;
@@ -371,7 +380,7 @@ public sealed partial class ClaimService : IClaimService
         List<TemplateItemDto> consents;
         if (claim.Status == ClaimStatus.Draft)
         {
-            var accepted = claim.Acknowledgments.Select(a => a.AcknowledgmentTemplate.Code).ToHashSet();
+            var accepted = AcceptedCurrentCodes(claim, ctx);
             acknowledgments = ctx.Acknowledgments.Select(t => new TemplateItemDto(t.Code, t.Version, Merge(t.Text), t.IsRequired, accepted.Contains(t.Code))).ToList();
             var granted = claim.Consents.Any(c => c.GrantedBy == ConsentParty.Student && c.ConsentTemplate.Code == ConsentCodes.ShareWithInstitution);
             consents = ctx.Consent is null ? [] : [new TemplateItemDto(ctx.Consent.Code, ctx.Consent.Version, Merge(ctx.Consent.Text), true, granted)];

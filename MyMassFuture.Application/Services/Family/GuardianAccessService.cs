@@ -57,14 +57,10 @@ public sealed class GuardianAccessService : IGuardianAccessService
         if (ReadOnly() is { } blocked) return ServiceResult<GuardianAccessDto>.Forbidden(blocked.Message, blocked.ErrorCode);
         if (_currentUser.StudentId is not { } studentId) return ServiceResult<GuardianAccessDto>.Forbidden();
 
-        var errors = new Dictionary<string, string[]>();
         var first = request.FirstName?.Trim() ?? string.Empty;
         var last = request.LastName?.Trim() ?? string.Empty;
         var email = request.InviteEmail?.Trim() ?? string.Empty;
-        if (first.Length is 0 or > 60) errors["firstName"] = ["Enter their first name."];
-        if (last.Length is 0 or > 60) errors["lastName"] = ["Enter their last name."];
-        if (!IsEmail(email)) errors["inviteEmail"] = ["Enter a valid email address."];
-        if (string.IsNullOrWhiteSpace(request.RelationshipCode) || request.RelationshipCode.Length > 40) errors["relationshipCode"] = ["Choose how they are related to you."];
+        var errors = ValidateGuardian(first, last, email, request.RelationshipCode);
         if (errors.Count > 0) return ServiceResult<GuardianAccessDto>.ValidationFailed(errors, "Check the fields marked below.");
         if (await _guardians.HasLiveInviteAsync(studentId, email, cancellationToken))
         {
@@ -152,21 +148,8 @@ public sealed class GuardianAccessService : IGuardianAccessService
         if (ReadOnly() is { } blocked) return ServiceResult<ConsentRequestDto>.Forbidden(blocked.Message, blocked.ErrorCode);
         if (_currentUser.StudentId is not { } studentId) return ServiceResult<ConsentRequestDto>.Forbidden();
 
-        var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
-        if (claim is null) return ServiceResult<ConsentRequestDto>.NotFound("We could not find that claim.");
-        if (claim.Status != ClaimStatus.Draft) return ServiceResult<ConsentRequestDto>.Invalid(ErrorCodes.ClaimNotDraft, "This claim was already submitted, so it does not need consent.");
-
-        var settings = await _claims.GetSettingsAsync(cancellationToken);
-        var student = await _claims.FindStudentAsync(studentId, cancellationToken);
-        if (student is null || !settings.GuardianConsentRequiredUnder18 || !StudentAge.IsUnder18(student.DateOfBirth, _clock.EasternToday))
-        {
-            return ServiceResult<ConsentRequestDto>.Invalid(ErrorCodes.ConsentNotRequired, "You do not need a parent or guardian to consent.");
-        }
-
-        if (claim.Consents.Any(c => c.GrantedBy == ConsentParty.Guardian))
-        {
-            return ServiceResult<ConsentRequestDto>.Conflict(ErrorCodes.ConsentAlreadyGiven, "A parent or guardian already gave consent for this claim.");
-        }
+        var (ask, failure) = await LoadAskContextAsync(studentId, claimNumber, cancellationToken);
+        if (ask is null) return failure!;
 
         var access = await FindAsync(request.GuardianAccessId, cancellationToken);
         if (access is null) return ServiceResult<ConsentRequestDto>.NotFound("We could not find that person.");
@@ -175,13 +158,82 @@ public sealed class GuardianAccessService : IGuardianAccessService
             return ServiceResult<ConsentRequestDto>.Conflict(ErrorCodes.GuardianNotAvailable, "This person no longer has access. Invite them again.");
         }
 
-        var template = await _guardians.GetPublishedConsentAsync(ConsentCodes.GuardianConsent, cancellationToken);
-        if (template is null) return ServiceResult<ConsentRequestDto>.NotFound("The consent wording is not set up yet.");
+        return await RequestConsentAsync(ask, access, isNewAccess: false, cancellationToken);
+    }
 
+    public async Task<ServiceResult<ConsentRequestDto>> InviteAndAskConsentAsync(string claimNumber, InviteAndAskConsentRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (ReadOnly() is { } blocked) return ServiceResult<ConsentRequestDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        if (_currentUser.StudentId is not { } studentId) return ServiceResult<ConsentRequestDto>.Forbidden();
+
+        var first = request.FirstName?.Trim() ?? string.Empty;
+        var last = request.LastName?.Trim() ?? string.Empty;
+        var email = request.InviteEmail?.Trim() ?? string.Empty;
+        var errors = ValidateGuardian(first, last, email, request.RelationshipCode);
+        if (errors.Count > 0) return ServiceResult<ConsentRequestDto>.ValidationFailed(errors, "Check the fields marked below.");
+
+        var (ask, failure) = await LoadAskContextAsync(studentId, claimNumber, cancellationToken);
+        if (ask is null) return failure!;
+
+        // The same person added twice (a double click, or an earlier invite) reuses their invitation.
+        var existing = await _guardians.FindLiveByEmailAsync(studentId, email, cancellationToken);
+        if (existing is not null) return await RequestConsentAsync(ask, existing, isNewAccess: false, cancellationToken);
+
+        var now = _clock.UtcNow;
+        var guardian = new Guardian { FirstName = first, LastName = last, Email = email };
+        var access = new GuardianAccess
+        {
+            StudentId = studentId, Guardian = guardian, InviteEmail = email, RelationshipCode = request.RelationshipCode.Trim(),
+            Status = GuardianAccessStatus.Invited,
+            // They need to see the claim they are asked about, and reminders help them help; the student can change this in Family Access.
+            CanSeeOffers = true, CanSeeClaimStatus = true, CanGetReminders = true,
+            // The guardian gets in through the consent link in the combined email. This invite token is never sent: Resend makes a usable one.
+            InviteTokenHash = SecureToken.Hash(SecureToken.Create()), InvitedAt = now, ExpiresAt = now.AddDays(ask.Settings.InviteExpiryDays),
+        };
+        _guardians.AddGuardian(guardian);
+        _guardians.AddAccess(access);
+        return await RequestConsentAsync(ask, access, isNewAccess: true, cancellationToken);
+    }
+
+    /// <summary>What every consent request needs: a draft claim of this student, who must have a guardian consent, and the wording to show.</summary>
+    private sealed record AskContext(Claim Claim, Student Student, ProgramSetting Settings, ConsentTemplate Template);
+
+    private async Task<(AskContext? Context, ServiceResult<ConsentRequestDto>? Failure)> LoadAskContextAsync(Guid studentId, string claimNumber, CancellationToken cancellationToken)
+    {
+        var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
+        if (claim is null) return (null, ServiceResult<ConsentRequestDto>.NotFound("We could not find that claim."));
+        if (claim.Status != ClaimStatus.Draft) return (null, ServiceResult<ConsentRequestDto>.Invalid(ErrorCodes.ClaimNotDraft, "This claim was already submitted, so it does not need consent."));
+
+        var settings = await _claims.GetSettingsAsync(cancellationToken);
+        var student = await _claims.FindStudentAsync(studentId, cancellationToken);
+        if (student is null || !settings.GuardianConsentRequiredUnder18 || !StudentAge.IsUnder18(student.DateOfBirth, _clock.EasternToday))
+        {
+            return (null, ServiceResult<ConsentRequestDto>.Invalid(ErrorCodes.ConsentNotRequired, "You do not need a parent or guardian to consent."));
+        }
+
+        if (claim.Consents.Any(c => c.GrantedBy == ConsentParty.Guardian))
+        {
+            return (null, ServiceResult<ConsentRequestDto>.Conflict(ErrorCodes.ConsentAlreadyGiven, "A parent or guardian already gave consent for this claim."));
+        }
+
+        var template = await _guardians.GetPublishedConsentAsync(ConsentCodes.GuardianConsent, cancellationToken);
+        return template is null
+            ? (null, ServiceResult<ConsentRequestDto>.NotFound("The consent wording is not set up yet."))
+            : (new AskContext(claim, student, settings, template), null);
+    }
+
+    /// <summary>
+    /// Creates (or renews) the request, saves it with the guardian when it is new, and emails one message. A guardian who has not
+    /// opened an invitation yet gets the combined email (register, then give consent); everyone else gets the consent email.
+    /// </summary>
+    private async Task<ServiceResult<ConsentRequestDto>> RequestConsentAsync(AskContext ask, GuardianAccess access, bool isNewAccess, CancellationToken cancellationToken)
+    {
+        var (claim, student, settings, template) = ask;
         var now = _clock.UtcNow;
         var token = SecureToken.Create();
         var expires = now.AddDays(settings.InviteExpiryDays);
-        var existing = await _guardians.FindRequestAsync(claim.Id, access.Id, cancellationToken);
+        var existing = isNewAccess ? null : await _guardians.FindRequestAsync(claim.Id, access.Id, cancellationToken);
         ConsentRequest consent;
         if (existing is { Status: ConsentRequestStatus.Requested })
         {
@@ -195,7 +247,7 @@ public sealed class GuardianAccessService : IGuardianAccessService
         {
             consent = new ConsentRequest
             {
-                ClaimId = claim.Id, GuardianAccessId = access.Id, ConsentTemplateId = template.Id, TemplateVersion = template.Version,
+                ClaimId = claim.Id, GuardianAccess = access, ConsentTemplateId = template.Id, TemplateVersion = template.Version,
                 Status = ConsentRequestStatus.Requested, TokenHash = SecureToken.Hash(token), RequestedAt = now, ExpiresAt = expires,
             };
             _guardians.AddRequest(consent);
@@ -205,12 +257,13 @@ public sealed class GuardianAccessService : IGuardianAccessService
         if (access.ExpiresAt is null || access.ExpiresAt < expires) access.ExpiresAt = expires;
         _guardians.AddNotification(new Notification
         {
-            StudentId = studentId, Type = NotificationType.Claim, Channel = NotificationChannel.InApp,
+            StudentId = student.Id, Type = NotificationType.Claim, Channel = NotificationChannel.InApp,
             Title = "You asked for consent", Body = $"We asked {Name(access.Guardian, access.InviteEmail)} to give consent for claim {claim.ClaimNumber}.",
             LinkUrl = $"/portal/claim/{claim.ClaimNumber}/review", Status = NotificationStatus.Sent, SentAt = now,
         });
+        // One save: the guardian, the invitation and the request exist together or not at all.
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        consent.GuardianAccess = access;
+        var combined = access.Status == GuardianAccessStatus.Invited;
         await _emails.SendAsync(async ct =>
         {
             var fields = new Dictionary<string, string>
@@ -219,8 +272,9 @@ public sealed class GuardianAccessService : IGuardianAccessService
                 [EmailMergeFields.Institution] = claim.Institution.Name,
                 [EmailMergeFields.PortalLink] = LinkFor(_links, token),
             };
-            var message = await _composer.ComposeAsync(EmailTemplateCodes.GuardianConsent, EmailComposer.DefaultLanguage, access.InviteEmail, fields, ct);
-            return message with { StudentId = studentId };
+            var code = combined ? EmailTemplateCodes.GuardianInviteConsent : EmailTemplateCodes.GuardianConsent;
+            var message = await _composer.ComposeAsync(code, EmailComposer.DefaultLanguage, access.InviteEmail, fields, ct);
+            return message with { StudentId = student.Id };
         }, cancellationToken);
         return ServiceResult<ConsentRequestDto>.Ok(ToRequestDto(consent, claim.ClaimNumber));
     }
@@ -279,6 +333,16 @@ public sealed class GuardianAccessService : IGuardianAccessService
         _currentUser.IsPreview ? ("Preview is read only.", ErrorCodes.PreviewReadOnly) : null;
 
     private static ServiceResult<GuardianAccessDto> NotFound() => ServiceResult<GuardianAccessDto>.NotFound("We could not find that person.");
+
+    private static Dictionary<string, string[]> ValidateGuardian(string first, string last, string email, string? relationshipCode)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (first.Length is 0 or > 60) errors["firstName"] = ["Enter their first name."];
+        if (last.Length is 0 or > 60) errors["lastName"] = ["Enter their last name."];
+        if (!IsEmail(email)) errors["inviteEmail"] = ["Enter a valid email address."];
+        if (string.IsNullOrWhiteSpace(relationshipCode) || relationshipCode.Length > 40) errors["relationshipCode"] = ["Choose how they are related to you."];
+        return errors;
+    }
 
     private static bool IsEmail(string value) =>
         value.Length is > 3 and <= 150 && MailAddress.TryCreate(value, out var address) && address.Address == value && value.Contains('.', StringComparison.Ordinal);

@@ -962,6 +962,80 @@ public sealed class ClaimServiceTests : IDisposable
         (await AsStudent(maya, s => s.AskConsentAsync(claim.ClaimNumber, new AskConsentRequest(invite.Id), default))).ErrorCode.Should().Be("GUARDIAN_NOT_AVAILABLE");
     }
 
+    [Fact]
+    public async Task A_student_with_no_guardian_adds_one_and_asks_for_consent_with_a_single_combined_email()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        var claim = await MinorDraftAsync(maya, slugs[0]);
+        (await As(maya, s => s.GetAsync(claim.ClaimNumber, default))).Data!.GuardianConsent.Status.Should().Be(GuardianConsentStatus.NeedGuardian);
+
+        var ask = await AsStudent(maya, s => s.InviteAndAskConsentAsync(claim.ClaimNumber, new InviteAndAskConsentRequest("Tia", "Santos", "tia@example.org", "Aunt"), default));
+
+        ask.Success.Should().BeTrue(ask.Message);
+        ask.Data!.Status.Should().Be(ConsentRequestStatus.Requested);
+        var mail = _mail.Sent.Should().ContainSingle("the invite and the consent request travel in one email").Subject;
+        mail.To.Should().Be("tia@example.org");
+        mail.HtmlBody.Should().Contain("Register");
+        (await As(maya, s => s.GetAsync(claim.ClaimNumber, default))).Data!.GuardianConsent.Status.Should().Be(GuardianConsentStatus.Requested);
+
+        // The link registers the guardian and lands on the consent page for this claim.
+        var opened = await Anonymously(s => s.OpenAsync(LastToken(), default));
+        opened.Success.Should().BeTrue(opened.Message);
+        opened.Data!.Session.ConsentClaimNumber.Should().Be(claim.ClaimNumber);
+        opened.Data.Session.JustRegistered.Should().BeTrue("the first open of the combined link registers them");
+        (await _host.Query(db => db.GuardianAccesses.Select(a => a.Status).SingleAsync())).Should().Be(GuardianAccessStatus.Active);
+
+        // The guardian sees which college the student is claiming, even though the claim is still a draft.
+        var accessId = ask.Data.GuardianAccessId;
+        var plan = (await AsFamily(accessId, s => s.PlanAsync(maya, default))).Data!;
+        plan.Claim.Should().NotBeNull();
+        plan.Claim!.Status.Should().Be(ClaimStatus.Draft);
+        plan.Claim.InstitutionShortName.Should().NotBeNullOrWhiteSpace();
+        plan.ConsentRequests.Should().ContainSingle().Which.Status.Should().Be("Requested");
+    }
+
+    [Fact]
+    public async Task Adding_a_guardian_from_the_claim_checks_the_fields_and_saves_nothing_when_they_are_wrong()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        var claim = await MinorDraftAsync(maya, slugs[0]);
+
+        var bad = await AsStudent(maya, s => s.InviteAndAskConsentAsync(claim.ClaimNumber, new InviteAndAskConsentRequest("", "Santos", "not-an-email", ""), default));
+
+        bad.Success.Should().BeFalse();
+        bad.Errors!.Keys.Should().Contain(["firstName", "inviteEmail", "relationshipCode"]);
+        _mail.Sent.Should().BeEmpty();
+        (await _host.Query(db => db.GuardianAccesses.CountAsync())).Should().Be(0);
+        (await AsStudent(maya, s => s.InviteAndAskConsentAsync("NO-SUCH-CLAIM", new InviteAndAskConsentRequest("Tia", "Santos", "tia@example.org", "Aunt"), default))).ErrorCode.Should().Be("NOT_FOUND");
+    }
+
+    [Fact]
+    public async Task Adding_the_same_guardian_again_reuses_the_invitation_and_an_adult_is_never_asked()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        var claim = await MinorDraftAsync(maya, slugs[0]);
+        var request = new InviteAndAskConsentRequest("Tia", "Santos", "tia@example.org", "Aunt");
+
+        (await AsStudent(maya, s => s.InviteAndAskConsentAsync(claim.ClaimNumber, request, default))).Success.Should().BeTrue();
+        var firstToken = LastToken();
+        (await AsStudent(maya, s => s.InviteAndAskConsentAsync(claim.ClaimNumber, request, default))).Success.Should().BeTrue();
+
+        (await _host.Query(db => db.GuardianAccesses.CountAsync())).Should().Be(1);
+        (await _host.Query(db => db.ConsentRequests.CountAsync())).Should().Be(1);
+        (await Anonymously(s => s.OpenAsync(firstToken, default))).ErrorCode.Should().Be("FAMILY_LINK_INVALID", "asking again renews the link");
+
+        await MakeAdultAsync(maya);
+        var adult = await AsStudent(maya, s => s.InviteAndAskConsentAsync(claim.ClaimNumber, new InviteAndAskConsentRequest("Sam", "Lee", "sam@example.org", "Parent"), default));
+        adult.ErrorCode.Should().Be("CONSENT_NOT_REQUIRED");
+        (await _host.Query(db => db.GuardianAccesses.CountAsync())).Should().Be(1);
+    }
+
     // ---------- withdraw on behalf (Student 360, Program Administrator only) ----------
 
     private const string StaffReason = "The student asked DHE by phone to withdraw the claim.";

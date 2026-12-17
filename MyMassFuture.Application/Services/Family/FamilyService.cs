@@ -53,7 +53,8 @@ public sealed class FamilyService : IFamilyService
 
         if (access is null || access.GuardianId is null || !IsLive(access, now)) return invalid;
 
-        if (access.Status == GuardianAccessStatus.Invited)
+        var justRegistered = access.Status == GuardianAccessStatus.Invited;
+        if (justRegistered)
         {
             access.Status = GuardianAccessStatus.Active;
             access.AcceptedAt = now;
@@ -62,7 +63,7 @@ public sealed class FamilyService : IFamilyService
         access.LastOpenedAt = now;
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return ServiceResult<FamilyOpenResult>.Ok(new FamilyOpenResult(
-            Session(access, request?.Claim.ClaimNumber), access.Id, access.GuardianId.Value, access.StudentId));
+            Session(access, request?.Claim.ClaimNumber, justRegistered), access.Id, access.GuardianId.Value, access.StudentId));
     }
 
     // ---------- the session's own requests ----------
@@ -95,7 +96,6 @@ public sealed class FamilyService : IFamilyService
             ? (await _offers.GetStudentOffersAsync(studentId, cancellationToken)).Select(o => OfferService.Card(o, false)).ToList()
             : null;
         var claim = await _claims.GetCurrentAsync(studentId, cancellationToken);
-        var showClaim = access.CanSeeClaimStatus && claim is not null && claim.Status != ClaimStatus.Draft;
 
         // The consent the guardian is being asked for is always theirs to see, even with the claim status hidden.
         var requests = (await _guardians.ListRequestsForStudentAsync(studentId, cancellationToken))
@@ -104,11 +104,15 @@ public sealed class FamilyService : IFamilyService
             .Select(r => new FamilyConsentRequestDto(r.Claim.ClaimNumber, r.Claim.Institution.ShortName, r.Status == ConsentRequestStatus.Granted ? "Given" : "Requested"))
             .DistinctBy(r => r.ClaimNumber).ToList();
 
+        // The college the student has claimed, or is claiming (a draft). A guardian who was asked to consent always sees the claim they were asked about.
+        var showClaim = claim is not null && (access.CanSeeClaimStatus || requests.Any(r => r.ClaimNumber == claim.ClaimNumber && r.Status == "Requested"));
+        var showTracker = showClaim && access.CanSeeClaimStatus && claim!.Status != ClaimStatus.Draft;
+
         var daysLeft = Math.Max(0, term.ClaimDeadlineAt.Date.Subtract(_clock.UtcNow.Date).Days);
         return ServiceResult<FamilyPlanDto>.Ok(new FamilyPlanDto(
             ToStudent(access), OfferService.ToDto(term), daysLeft, offers,
             showClaim ? new FamilyClaimSummaryDto(claim!.ClaimNumber, claim.Status, claim.Institution.ShortName, claim.Institution.Slug, claim.CurrentStep, claim.LastSavedAt, claim.SubmittedAt) : null,
-            showClaim ? ClaimTracker.For(claim!) : null,
+            showTracker ? ClaimTracker.For(claim!) : null,
             requests));
     }
 
@@ -237,9 +241,9 @@ public sealed class FamilyService : IFamilyService
             status, consent.Status == ConsentRequestStatus.Granted ? consent.RespondedAt : null);
     }
 
-    private static FamilySessionDto Session(GuardianAccess access, string? consentClaimNumber) => new(
+    private static FamilySessionDto Session(GuardianAccess access, string? consentClaimNumber, bool justRegistered = false) => new(
         access.StudentId, access.Student.PreferredName ?? access.Student.FirstName, GuardianAccessService.Name(access.Guardian, access.InviteEmail),
-        access.RelationshipCode, consentClaimNumber);
+        access.RelationshipCode, consentClaimNumber, justRegistered);
 
     private static FamilyStudentDto ToStudent(GuardianAccess access) => new(
         access.StudentId, $"{access.Student.PreferredName ?? access.Student.FirstName} {access.Student.LastName}".Trim(),

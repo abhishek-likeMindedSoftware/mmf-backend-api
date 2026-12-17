@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MyMassFuture.Application.Interfaces.Services;
@@ -40,6 +41,12 @@ public sealed class ConsoleOffersController : ApiControllerBase
     public async Task<ActionResult> Export([FromQuery] GridExportQuery query, CancellationToken cancellationToken) =>
         FromFile(await _offers.ExportAsync(query, cancellationToken));
 
+    /// <summary>Adds one offer by hand to the term's published offer file. Program Administrators only; audited with a reason.</summary>
+    [HttpPost]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<ConsoleOfferDetailDto>>> Create([FromBody] CreateOfferRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _offers.CreateAsync(request, cancellationToken), HttpStatusCode.Created);
+
     [HttpGet("{id:guid}")]
     [Authorize(Policy = PolicyConstants.Staff)]
     public async Task<ActionResult<ApiResponse<ConsoleOfferDetailDto>>> Get(Guid id, CancellationToken cancellationToken) =>
@@ -49,4 +56,10 @@ public sealed class ConsoleOffersController : ApiControllerBase
     [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
     public async Task<ActionResult<ApiResponse<ConsoleOfferDetailDto>>> Withdraw(Guid id, [FromBody] ReasonRequest request, CancellationToken cancellationToken) =>
         FromResult(await _offers.WithdrawAsync(id, request, cancellationToken));
+
+    /// <summary>Deletes an offer with its cost and aid (a soft delete). Program Administrators only; audited with a reason.</summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<object>>> Delete(Guid id, [FromBody] ReasonRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _offers.DeleteAsync(id, request, cancellationToken));
 }

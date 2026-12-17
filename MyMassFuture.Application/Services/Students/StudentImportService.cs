@@ -34,7 +34,7 @@ public sealed partial class StudentImportService : IStudentImportService
     private const string TemplateSheet = "Students";
     private const string TemplateFileName = "students-import-template.xlsx";
 
-    private static readonly string[] Languages = ["en", "es", "zh", "ar", "ru"];
+    private static readonly IReadOnlyList<string> Languages = StudentManageLimits.Languages;
 
     // Column keys (see SheetTable.Key). The first of each is the heading the template uses.
     private static readonly string[] Sasid = ["SASID"];

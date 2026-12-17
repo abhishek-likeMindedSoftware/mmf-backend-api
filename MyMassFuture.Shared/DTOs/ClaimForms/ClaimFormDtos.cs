@@ -38,3 +38,12 @@ public sealed record ClaimFormNoteRequest(string? Note, int? BaseVersion);
 
 /// <summary>One row of the college picker: which form a college uses and whether a draft is open.</summary>
 public sealed record ClaimFormSummaryDto(Guid InstitutionId, string Name, string ShortName, bool UsesStandardForm, bool HasDraft, int Version);
+
+/// <summary>
+/// The id the claim form routes use for the DHE standard form itself (<c>/api/console/claim-forms/{id}</c>): the one every college without
+/// its own form uses. DHE staff edit it like a college's form; a college user never reaches it.
+/// </summary>
+public static class ClaimFormIds
+{
+    public static readonly Guid Standard = Guid.Empty;
+}

@@ -32,4 +32,13 @@ public static class LinkErrorCodes
 
     /// <summary>The chosen sign-in attempt does not belong to this student, or is not a student's attempt.</summary>
     public const string AttemptInvalid = "LINK_ATTEMPT_INVALID";
+
+    /// <summary>Add student with a SASID, email address or DESE record id another student already has.</summary>
+    public const string StudentExists = "STUDENT_EXISTS";
+
+    /// <summary>Delete a student whose record is linked to an account: unlink it first.</summary>
+    public const string StudentLinked = "STUDENT_LINKED";
+
+    /// <summary>Delete a student who has a claim that is not withdrawn: withdraw the claim first.</summary>
+    public const string StudentHasClaim = "STUDENT_HAS_CLAIM";
 }

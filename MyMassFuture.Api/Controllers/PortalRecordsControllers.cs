@@ -63,6 +63,10 @@ public sealed class TasksController : ApiControllerBase
 
     [HttpPost("{id:guid}/done")]
     public async Task<ActionResult<ApiResponse<TaskDto>>> Done(Guid id, CancellationToken cancellationToken) => FromResult(await _tasks.MarkDoneAsync(id, cancellationToken));
+
+    /// <summary>Called when the student arrives from the link in the confirmation email.</summary>
+    [HttpPost("welcome-email/done")]
+    public async Task<ActionResult<ApiResponse<TaskDto>>> WelcomeEmailOpened(CancellationToken cancellationToken) => FromResult(await _tasks.MarkWelcomeEmailOpenedAsync(cancellationToken));
 }
 
 /// <summary>Documents: what DHE sent, what was requested and what the student uploaded.</summary>
@@ -105,10 +109,10 @@ public sealed class DocumentsController : ApiControllerBase
         return result.Success ? File(result.Data!.Content, result.Data.ContentType, result.Data.FileName) : FromResult(result).Result!;
     }
 
-    /// <summary>A short-lived SAS URL to view or download the file.</summary>
+    /// <summary>A short-lived SAS URL to view the file in a frame, or with <c>download=true</c> to save it.</summary>
     [HttpGet("{id:guid}/file-link")]
-    public async Task<ActionResult<ApiResponse<FileLinkDto>>> Link(Guid id, CancellationToken cancellationToken) =>
-        FromResult(await _documents.LinkAsync(id, cancellationToken));
+    public async Task<ActionResult<ApiResponse<FileLinkDto>>> Link(Guid id, [FromQuery] bool download, CancellationToken cancellationToken) =>
+        FromResult(await _documents.LinkAsync(id, download, cancellationToken));
 }
 
 /// <summary>Letters the student generates from the published document templates.</summary>
@@ -309,6 +313,11 @@ public sealed class ConsoleDocumentRequestsController : ApiControllerBase
     public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDetailDto>>> Get(Guid id, CancellationToken cancellationToken) =>
         FromResult(await _documents.GetAsync(id, cancellationToken));
 
+    /// <summary>The students a request can be sent to (the New request picker): a college's claimed students, or every student for DHE staff.</summary>
+    [HttpGet("students")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<DocumentRequestStudentDto>>>> Students([FromQuery] string? search, CancellationToken cancellationToken) =>
+        FromResult(await _documents.GetStudentOptionsAsync(search, cancellationToken));
+
     [HttpPost]
     public async Task<ActionResult<ApiResponse<ConsoleDocumentRequestDetailDto>>> Create([FromBody] CreateDocumentRequestRequest request, CancellationToken cancellationToken) =>
         FromResult(await _documents.CreateAsync(request, cancellationToken), System.Net.HttpStatusCode.Created);
@@ -349,8 +358,8 @@ public sealed class ConsoleDocumentsController : ApiControllerBase
         return result.Success ? File(result.Data!.Content, result.Data.ContentType, result.Data.FileName) : FromResult(result).Result!;
     }
 
-    /// <summary>A short-lived SAS URL to view or download the file (audited).</summary>
+    /// <summary>A short-lived SAS URL to view the file in a frame, or with <c>download=true</c> to save it (audited).</summary>
     [HttpGet("{id:guid}/file-link")]
-    public async Task<ActionResult<ApiResponse<FileLinkDto>>> Link(Guid id, CancellationToken cancellationToken) =>
-        FromResult(await _documents.LinkDocumentAsync(id, cancellationToken));
+    public async Task<ActionResult<ApiResponse<FileLinkDto>>> Link(Guid id, [FromQuery] bool download, CancellationToken cancellationToken) =>
+        FromResult(await _documents.LinkDocumentAsync(id, download, cancellationToken));
 }

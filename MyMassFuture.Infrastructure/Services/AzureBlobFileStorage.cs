@@ -36,7 +36,7 @@ public sealed class AzureBlobFileStorage : IFileStorage
         _linkLifetime = TimeSpan.FromMinutes(settings.SasMinutes > 0 ? settings.SasMinutes : AzureBlobSettings.DefaultSasMinutes);
     }
 
-    public async Task<Uri?> CreateReadUrlAsync(string key, string fileName, string contentType, CancellationToken cancellationToken)
+    public async Task<Uri?> CreateReadUrlAsync(string key, string fileName, string contentType, CancellationToken cancellationToken, bool download = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var blob = _container.GetBlobClient(key);
@@ -45,7 +45,7 @@ public sealed class AzureBlobFileStorage : IFileStorage
             throw new FileNotFoundException("No stored file has that key.");
         }
 
-        var shows = contentType is "application/pdf" or "image/png" or "image/jpeg";
+        var shows = !download && contentType is "application/pdf" or "image/png" or "image/jpeg";
         var sas = new BlobSasBuilder(BlobSasPermissions.Read, _time.GetUtcNow().Add(_linkLifetime))
         {
             ContentType = contentType,

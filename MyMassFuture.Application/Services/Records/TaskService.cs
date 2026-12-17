@@ -15,6 +15,11 @@ public sealed class TaskService : ITaskService
     private const string InstitutionToken = "{{institution}}";
     private const string SpotCode = "CLAIM_SPOT";
     private const string DocumentRequestCode = "DOCUMENT_REQUEST";
+    private const string ReviewOffersCode = "REVIEW_OFFERS";
+    private const string CompareCode = "COMPARE_TOP_CHOICES";
+    private const string CostPlanCode = "MAKE_COST_PLAN";
+    private const string InviteGuardianCode = "INVITE_GUARDIAN";
+    private const string WelcomeEmailCode = "WELCOME_EMAIL";
 
     private static readonly TaskStage[] StageOrder = [TaskStage.ReviewOffers, TaskStage.Claim, TaskStage.AfterClaim, TaskStage.GetReady];
 
@@ -63,6 +68,26 @@ public sealed class TaskService : ITaskService
         return ServiceResult<TaskDto>.Ok(ToDto(task, _clock.EasternToday));
     }
 
+    public async Task<ServiceResult<TaskDto>> MarkWelcomeEmailOpenedAsync(CancellationToken cancellationToken)
+    {
+        if (_currentUser.StudentId is not { } studentId) return ServiceResult<TaskDto>.Forbidden();
+        if (_currentUser.IsPreview) return ServiceResult<TaskDto>.Forbidden("Preview is read only.", ErrorCodes.PreviewReadOnly);
+        await EnsureAsync(studentId, cancellationToken);
+        var tasks = await _records.GetTasksAsync(studentId, cancellationToken);
+        var task = tasks.FirstOrDefault(t => t.TaskTemplate.Code == WelcomeEmailCode);
+        if (task is null) return ServiceResult<TaskDto>.NotFound("We could not find that task.");
+
+        // Opening the link twice changes nothing: a ticked step stays ticked.
+        if (task.Status != StudentTaskStatus.Done)
+        {
+            task.Status = StudentTaskStatus.Done;
+            task.CompletedAt = _clock.UtcNow;
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return ServiceResult<TaskDto>.Ok(ToDto(task, _clock.EasternToday));
+    }
+
     // Home, the checklist and the menu badges load together: one student's tasks are brought up to date by one request at a time.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> Locks = new();
 
@@ -91,7 +116,19 @@ public sealed class TaskService : ITaskService
         var tasks = await _records.GetTasksAsync(studentId, cancellationToken);
         var requests = await _records.GetDocumentRequestsAsync(studentId, cancellationToken);
         var now = _clock.UtcNow;
+        var evidence = await _records.GetTaskEvidenceAsync(studentId, now, cancellationToken);
         var changed = false;
+
+        // Steps the student has already taken tick themselves off, so the checklist shows what is done and what is left.
+        // A submitted claim means the offers were reviewed and the choice was made, so the whole review stage is behind them.
+        var claimed = claim is not null;
+        var alreadyDone = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            [ReviewOffersCode] = claimed || evidence.ViewedAnOffer,
+            [CompareCode] = claimed,
+            [CostPlanCode] = claimed || evidence.SavedACostPlan,
+            [InviteGuardianCode] = evidence.InvitedAGuardian,
+        };
 
         var applies = new Dictionary<TaskCondition, bool>
         {
@@ -147,6 +184,14 @@ public sealed class TaskService : ITaskService
 
             // "Claim your spot" checks itself off the moment the claim is sent.
             if (template.Code == SpotCode && claim is not null && existing.Status != StudentTaskStatus.Done)
+            {
+                existing.Status = StudentTaskStatus.Done;
+                existing.CompletedAt = now;
+                changed = true;
+            }
+
+            // Never reopened afterwards (03-business-rules.md section 7): a ticked step stays ticked.
+            if (existing.Status != StudentTaskStatus.Done && alreadyDone.GetValueOrDefault(template.Code))
             {
                 existing.Status = StudentTaskStatus.Done;
                 existing.CompletedAt = now;

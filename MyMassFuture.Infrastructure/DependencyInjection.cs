@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<IReferenceRepository, ReferenceRepository>();
         services.AddScoped<IReferenceDataRepository, ReferenceDataRepository>();
         services.AddScoped<IStudentRepository, StudentRepository>();
+        services.AddScoped<IInstitutionRepository, InstitutionRepository>();
         services.AddScoped<IAuditRepository, AuditRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<ISavedReportRepository, SavedReportRepository>();
@@ -72,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<IInvitationRepository, InvitationRepository>();
         services.AddScoped<IStudentImportRepository, StudentImportRepository>();
         services.AddScoped<IOverviewRepository, OverviewRepository>();
+        services.AddScoped<IAttentionRepository, AttentionRepository>();
         services.AddScoped<IDeliveryRepository, DeliveryRepository>();
         services.AddScoped<IDataSourceRepository, DataSourceRepository>();
         services.TryAddSingleton<IGridQueryExecutor, EfGridQueryExecutor>();
@@ -93,9 +95,9 @@ public static class DependencyInjection
                 : ActivatorUtilities.CreateInstance<LocalFileStorage>(sp);
         });
 
-        // DOCX document templates and their rendering (MASTER_PLAN.md section 10.1). DevExpress is out of the build for now, so PDF export is off.
+        // DOCX document templates and their rendering (MASTER_PLAN.md section 10.1). The DevExpress renderer reads, fills and exports DOCX to PDF.
         services.AddScoped<IDocumentTemplateRepository, DocumentTemplateRepository>();
-        services.TryAddSingleton<IDocumentRenderer, OpenXmlDocumentRenderer>();
+        services.TryAddSingleton<IDocumentRenderer, DevExpressDocumentRenderer>();
 
         // Email: Email:Provider picks Pickup or SendGrid (EmailSettings is validated at start). With demo features on
         // (Development and Demo) a sent email is also kept for the console Outbox; every attempt is written to NotificationLog.

@@ -127,16 +127,7 @@ public static class OfferFilePublisher
 
         foreach (var (record, row) in plan.ToCreate)
         {
-            var offer = new Offer
-            {
-                Id = Guid.NewGuid(),
-                StudentId = row.Student!.Id,
-                InstitutionId = row.Institution!.Id,
-                TermId = file.TermId,
-                Status = OfferStatus.Available,
-                IssuedAt = now,
-            };
-            Fill(offer, row, file, record, result);
+            var offer = CreateOffer(row, file, record, now, result);
             result.Created.Add(offer);
             record.OfferId = offer.Id;
             record.Status = RecordStatus.Loaded;
@@ -175,14 +166,35 @@ public static class OfferFilePublisher
         return result;
     }
 
+    /// <summary>
+    /// A new Available offer with its cost and aid from a valid <paramref name="row"/>, in <paramref name="file"/>'s term. Add offer
+    /// in the console passes no <paramref name="record"/>: the offer joins the published file without a row of its own.
+    /// </summary>
+    public static Offer CreateOffer(CheckedOfferRow row, OfferFile file, OfferFileRecord? record, DateTime now, OfferPublishResult? result = null)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(file);
+        var offer = new Offer
+        {
+            Id = Guid.NewGuid(),
+            StudentId = row.Student!.Id,
+            InstitutionId = row.Institution!.Id,
+            TermId = file.TermId,
+            Status = OfferStatus.Available,
+            IssuedAt = now,
+        };
+        Fill(offer, row, file, record, result ?? new OfferPublishResult());
+        return offer;
+    }
+
     /// <summary>The offer's file, row, program, type and money from <paramref name="row"/>; aid lines are matched by type.</summary>
-    private static void Fill(Offer offer, CheckedOfferRow row, OfferFile file, OfferFileRecord record, OfferPublishResult result)
+    private static void Fill(Offer offer, CheckedOfferRow row, OfferFile file, OfferFileRecord? record, OfferPublishResult result)
     {
         offer.ProgramId = row.Program?.Id;
         offer.OfferType = row.OfferType!.Value;
         offer.AdditionalStepNote = row.AdditionalStepNote;
         offer.OfferFileId = file.Id;
-        offer.OfferFileRecordId = record.Id;
+        offer.OfferFileRecordId = record?.Id;
 
         var aid = AidLines(row);
         foreach (var existing in offer.AidItems.ToList())

@@ -26,6 +26,9 @@ public interface ITaskService
     Task<ServiceResult<IReadOnlyList<TaskDto>>> ListAsync(CancellationToken cancellationToken);
     Task<ServiceResult<TaskDto>> MarkDoneAsync(Guid taskId, CancellationToken cancellationToken);
 
+    /// <summary>The student opened the link in the claim confirmation email: ticks "Watch for your welcome email". Safe to call again.</summary>
+    Task<ServiceResult<TaskDto>> MarkWelcomeEmailOpenedAsync(CancellationToken cancellationToken);
+
     /// <summary>Brings the student's tasks up to date with their offers, claim and document requests. Saves.</summary>
     Task EnsureAsync(Guid studentId, CancellationToken cancellationToken);
 }
@@ -36,7 +39,7 @@ public interface IDocumentService
     Task<ServiceResult<StudentDocumentDto>> UploadAsync(string fileName, long length, Stream content, Guid? requestId, CancellationToken cancellationToken);
     Task<ServiceResult> DeleteAsync(Guid documentId, CancellationToken cancellationToken);
     Task<ServiceResult<DocumentFileDto>> OpenAsync(Guid documentId, CancellationToken cancellationToken);
-    Task<ServiceResult<FileLinkDto>> LinkAsync(Guid documentId, CancellationToken cancellationToken);
+    Task<ServiceResult<FileLinkDto>> LinkAsync(Guid documentId, bool download, CancellationToken cancellationToken);
 }
 
 /// <summary>Letters filled from the published DOCX templates and kept in the student's Documents.</summary>
@@ -78,6 +81,11 @@ public interface IConsoleDocumentService
     Task<ServiceResult<IReadOnlyList<ColumnValueDto>>> GetValuesAsync(GridValuesQuery query, CancellationToken cancellationToken);
     Task<ServiceResult<GridFile>> ExportAsync(GridExportQuery query, CancellationToken cancellationToken);
     Task<ServiceResult<ConsoleDocumentRequestDetailDto>> GetAsync(Guid requestId, CancellationToken cancellationToken);
+    /// <summary>
+    /// The students a request can be sent to, for the New request picker: a college's students who claimed a spot there, every student for
+    /// DHE staff who can ask. At most 50, narrowed by <paramref name="search"/>. Read-only staff cannot ask, so they get 403.
+    /// </summary>
+    Task<ServiceResult<IReadOnlyList<DocumentRequestStudentDto>>> GetStudentOptionsAsync(string? search, CancellationToken cancellationToken);
     Task<ServiceResult<ConsoleDocumentRequestDetailDto>> CreateAsync(CreateDocumentRequestRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<ConsoleDocumentRequestDetailDto>> AcceptAsync(Guid requestId, CancellationToken cancellationToken);
     Task<ServiceResult<ConsoleDocumentRequestDetailDto>> ReturnAsync(Guid requestId, ReturnDocumentRequest request, CancellationToken cancellationToken);
@@ -87,7 +95,7 @@ public interface IConsoleDocumentService
 
     /// <summary>One student document by its id (audited as <c>Document.Opened</c>).</summary>
     Task<ServiceResult<DocumentFileDto>> OpenDocumentAsync(Guid documentId, CancellationToken cancellationToken);
-    Task<ServiceResult<FileLinkDto>> LinkDocumentAsync(Guid documentId, CancellationToken cancellationToken);
+    Task<ServiceResult<FileLinkDto>> LinkDocumentAsync(Guid documentId, bool download, CancellationToken cancellationToken);
 }
 
 public interface INotificationService

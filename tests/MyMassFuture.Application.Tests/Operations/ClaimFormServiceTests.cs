@@ -202,4 +202,63 @@ public sealed class ClaimFormServiceTests : IDisposable
         removed.Data!.Draft!.Questions.Single(q => q.QuestionId == target.QuestionId).IsActive.Should().BeFalse();
         removed.Data.Published!.Questions.Single(q => q.QuestionId == target.QuestionId).IsActive.Should().BeTrue("the published form is never changed under a student");
     }
+
+    [Fact]
+    public async Task Staff_open_the_DHE_standard_form_first_and_a_college_user_never_does()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var dana = await DanaAsync();
+
+        var staffList = (await As(erin, s => s.ListAsync(default))).Data!;
+        var collegeList = (await As(dana, s => s.ListAsync(default))).Data!;
+
+        staffList[0].InstitutionId.Should().Be(ClaimFormIds.Standard);
+        staffList[0].UsesStandardForm.Should().BeFalse();
+        staffList.Skip(1).Should().OnlyContain(row => row.InstitutionId != ClaimFormIds.Standard);
+        collegeList.Should().ContainSingle().Which.InstitutionId.Should().NotBe(ClaimFormIds.Standard);
+        (await As(dana, s => s.GetAsync(ClaimFormIds.Standard, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+        (await As(erin, s => s.GetAsync(ClaimFormIds.Standard, default))).Data!.Published!.Code.Should().Be("claim_questions");
+    }
+
+    [Fact]
+    public async Task A_published_change_to_the_standard_reaches_colleges_without_their_own_form_only()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var salem = await InstitutionAsync("SSU");
+        var lowell = await InstitutionAsync("UML");
+        var before = (await As(erin, s => s.GetAsync(ClaimFormIds.Standard, default))).Data!.Published!;
+
+        var added = await As(erin, s => s.AddQuestionAsync(ClaimFormIds.Standard, Question("Do you need a parking permit?"), default));
+        added.Success.Should().BeTrue(added.Message);
+        var draft = added.Data!.Draft!;
+        draft.Version.Should().Be(before.Version + 1);
+
+        // Until it is published, colleges still see the live standard form.
+        (await As(erin, s => s.GetAsync(salem, default))).Data!.Published!.Questions.Should().NotContain(q => q.Label == "Do you need a parking permit?");
+
+        var published = await As(erin, s => s.PublishAsync(ClaimFormIds.Standard, new ReasonRequest(Reason), draft.Version, default));
+        published.Success.Should().BeTrue(published.Message);
+        published.Data!.Published!.Version.Should().Be(draft.Version);
+        published.Data.Draft.Should().BeNull();
+
+        (await As(erin, s => s.GetAsync(salem, default))).Data!.Published!.Questions.Should().Contain(q => q.Label == "Do you need a parking permit?");
+        (await As(erin, s => s.GetAsync(lowell, default))).Data!.Published!.Questions.Should().NotContain(q => q.Label == "Do you need a parking permit?");
+    }
+
+    [Fact]
+    public async Task Only_a_program_administrator_changes_the_standard_and_it_cannot_be_reset()
+    {
+        await _host.SeedAsync();
+        var luis = await _host.LuisAsync();
+        var erin = await _host.ErinAsync();
+        var dana = await DanaAsync();
+
+        (await As(luis, s => s.CustomizeAsync(ClaimFormIds.Standard, default))).ErrorCode.Should().Be(ErrorCodes.Forbidden);
+        (await As(dana, s => s.CustomizeAsync(ClaimFormIds.Standard, default))).ErrorCode.Should().Be(ErrorCodes.NotFound);
+        (await As(erin, s => s.ResetToStandardAsync(ClaimFormIds.Standard, new ReasonRequest(Reason), default))).ErrorCode
+            .Should().Be(ClaimFormService.NoOwnForm);
+        (await As(luis, s => s.GetAsync(ClaimFormIds.Standard, default))).Data!.CanEdit.Should().BeFalse();
+    }
 }

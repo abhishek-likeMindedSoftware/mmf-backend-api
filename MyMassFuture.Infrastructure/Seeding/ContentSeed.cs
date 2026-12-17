@@ -220,6 +220,15 @@ internal static class ContentSeed
             "<p>Hello,</p>"
             + "<p>{{preferred_name}} is claiming a spot at {{institution}} and needs your consent as their parent or guardian.</p>"
             + "<p><a href=\"{{portal_link}}\">Review and give consent</a></p>"),
+        Email(EmailTemplateCodes.GuardianInviteConsent, "{{preferred_name}} needs your consent to claim a college spot",
+            "<p>Hello,</p>"
+            + "<p>{{preferred_name}} is claiming a spot at {{institution}} through MyMassFuture, the Massachusetts Department of Higher Education's Direct Admissions program. "
+            + "Because {{preferred_name}} is under 18, a parent or guardian must give consent before the claim can be sent.</p>"
+            + "<p><strong>What to do:</strong></p>"
+            + "<ol><li>Open the secure link below to register in the MyMassFuture family portal.</li>"
+            + "<li>After you register, you will see the consent page for this claim. Read it and give or decline consent.</li></ol>"
+            + "<p><a href=\"{{portal_link}}\">Register and give consent</a></p>"
+            + "<p>The link is private to you and expires. If you do not know {{preferred_name}}, ignore this email.</p>"),
         Email(EmailTemplateCodes.DocumentReturned, "A document needs your attention",
             "<p>Hi {{preferred_name}},</p>"
             + "<p>A document you uploaded needs a change. Open your checklist to see what to do.</p>"

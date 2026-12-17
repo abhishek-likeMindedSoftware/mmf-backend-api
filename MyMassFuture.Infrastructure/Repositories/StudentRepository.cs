@@ -152,6 +152,35 @@ public sealed class StudentRepository : IStudentRepository
     public Task<Student?> FindAsync(Guid studentId, CancellationToken cancellationToken) =>
         _db.Students.FirstOrDefaultAsync(s => s.Id == studentId, cancellationToken);
 
+    public Task<bool> HasActiveClaimAsync(Guid studentId, CancellationToken cancellationToken) =>
+        _db.Claims.AsNoTracking().AnyAsync(c => c.StudentId == studentId && c.Status != ClaimStatus.Withdrawn, cancellationToken);
+
+    public async Task<IReadOnlyList<Offer>> FindOffersForUpdateAsync(Guid studentId, CancellationToken cancellationToken) =>
+        await _db.Offers
+            .Include(o => o.Cost)
+            .Include(o => o.AidItems)
+            .Where(o => o.StudentId == studentId)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+
+    public void RemoveWithOffers(Student student, IEnumerable<Offer> offers)
+    {
+        ArgumentNullException.ThrowIfNull(student);
+        ArgumentNullException.ThrowIfNull(offers);
+        foreach (var offer in offers)
+        {
+            _db.AidItems.RemoveRange(offer.AidItems);
+            if (offer.Cost is not null)
+            {
+                _db.OfferCosts.Remove(offer.Cost);
+            }
+
+            _db.Offers.Remove(offer);
+        }
+
+        _db.Students.Remove(student);
+    }
+
     public async Task<IReadOnlyList<ConsoleClaimRowDto>> GetClaimsAsync(Guid studentId, CancellationToken cancellationToken)
     {
         var rows = await _db.Claims.AsNoTracking()

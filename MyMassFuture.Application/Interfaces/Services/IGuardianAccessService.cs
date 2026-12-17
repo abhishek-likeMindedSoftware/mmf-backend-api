@@ -20,6 +20,12 @@ public interface IGuardianAccessService
     /// <summary>Asks a guardian to consent to this claim. Asking again renews the link and the old one stops working.</summary>
     Task<ServiceResult<ConsentRequestDto>> AskConsentAsync(string claimNumber, AskConsentRequest request, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// For a student with no guardian yet: adds the guardian and asks them to consent to this claim in one step. One combined email
+    /// tells them to register and then give consent. A guardian the student already invited with this email is reused.
+    /// </summary>
+    Task<ServiceResult<ConsentRequestDto>> InviteAndAskConsentAsync(string claimNumber, InviteAndAskConsentRequest request, CancellationToken cancellationToken);
+
     Task<ServiceResult<IReadOnlyList<ConsentRequestDto>>> ListConsentRequestsAsync(string claimNumber, CancellationToken cancellationToken);
 
     Task<ServiceResult<ConsentRequestDto>> CancelConsentRequestAsync(string claimNumber, Guid requestId, CancellationToken cancellationToken);

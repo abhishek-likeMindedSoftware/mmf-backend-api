@@ -34,4 +34,10 @@ public sealed record ConsoleDocumentRequestDetailDto(
 /// <summary>Names the student by <c>Sasid</c> (the Document requests page) or by <c>StudentId</c> (Student 360, which only holds the masked SASID); <c>StudentId</c> wins when both are sent.</summary>
 public sealed record CreateDocumentRequestRequest(string? Sasid, string? Title, string? Instructions, DateOnly? DueDate, Guid? StudentId = null);
 
+/// <summary>
+/// One student in the "New document request" picker (<c>GET /api/console/document-requests/students</c>). <see cref="Detail"/> is what tells
+/// two students with the same name apart: a college sees the claim number and its status, DHE staff the last four digits of the SASID.
+/// </summary>
+public sealed record DocumentRequestStudentDto(Guid StudentId, string Name, string Detail);
+
 public sealed record ReturnDocumentRequest(string? Reason);

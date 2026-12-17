@@ -24,6 +24,10 @@ public sealed class ConsoleDocumentService : IConsoleDocumentService
 
     private const int TitleMax = 150;
     private const int InstructionsMax = 500;
+
+    /// <summary>The picker shows this many students at most; the search narrows it.</summary>
+    private const int StudentOptionsMax = 50;
+    private const int SearchMax = 100;
     private const string NoUpload = "The student has not uploaded a file for this request yet.";
     private const string AlreadyReviewed = "This request was already reviewed.";
     private const string ReadOnly = "Only a Program Administrator, an Operations Analyst or a college user can review documents.";
@@ -114,6 +118,25 @@ public sealed class ConsoleDocumentService : IConsoleDocumentService
         return await DetailAsync(requestId, cancellationToken) is { } detail ? ServiceResult<ConsoleDocumentRequestDetailDto>.Ok(detail) : NotFound();
     }
 
+    public async Task<ServiceResult<IReadOnlyList<DocumentRequestStudentDto>>> GetStudentOptionsAsync(string? search, CancellationToken cancellationToken)
+    {
+        if (!CanReview()) return ServiceResult<IReadOnlyList<DocumentRequestStudentDto>>.Forbidden(ReadOnly);
+
+        var scope = ConsoleCaller.InstitutionScope(_currentUser);
+        var text = search?.Trim();
+        if (text is { Length: > SearchMax }) text = text[..SearchMax];
+        var students = await _records.GetDocumentRequestStudentsAsync(scope, text, StudentOptionsMax, cancellationToken);
+
+        // A college is told the claim (it has no SASID for the student); DHE staff are told the last four digits of the SASID.
+        var options = students.Select(s => new DocumentRequestStudentDto(
+            s.Id,
+            $"{s.PreferredName ?? s.FirstName} {s.LastName}",
+            scope is null
+                ? $"SASID ending {(s.Sasid.Length > 4 ? s.Sasid[^4..] : s.Sasid)}"
+                : $"Claim {s.ClaimNumber}, {s.ClaimStatus}")).ToList();
+        return ServiceResult<IReadOnlyList<DocumentRequestStudentDto>>.Ok(options);
+    }
+
     public async Task<ServiceResult<ConsoleDocumentRequestDetailDto>> CreateAsync(CreateDocumentRequestRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -202,7 +225,7 @@ public sealed class ConsoleDocumentService : IConsoleDocumentService
         return file is null ? ServiceResult<DocumentFileDto>.NotFound("We could not find that file.") : await ReadAsync(file, cancellationToken);
     }
 
-    public async Task<ServiceResult<FileLinkDto>> LinkDocumentAsync(Guid documentId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<FileLinkDto>> LinkDocumentAsync(Guid documentId, bool download, CancellationToken cancellationToken)
     {
         if (!CanRead()) return ServiceResult<FileLinkDto>.Forbidden();
         var file = await _records.FindDocumentForStaffAsync(documentId, ConsoleCaller.InstitutionScope(_currentUser), cancellationToken);
@@ -211,7 +234,7 @@ public sealed class ConsoleDocumentService : IConsoleDocumentService
         Uri? url;
         try
         {
-            url = await _storage.CreateReadUrlAsync(file.StorageKey, file.FileName, file.ContentType, cancellationToken);
+            url = await _storage.CreateReadUrlAsync(file.StorageKey, file.FileName, file.ContentType, cancellationToken, download);
         }
         catch (FileNotFoundException)
         {

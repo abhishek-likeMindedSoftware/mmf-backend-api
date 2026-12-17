@@ -145,14 +145,14 @@ public sealed class DocumentService : IDocumentService
         }
     }
 
-    public async Task<ServiceResult<FileLinkDto>> LinkAsync(Guid documentId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<FileLinkDto>> LinkAsync(Guid documentId, bool download, CancellationToken cancellationToken)
     {
         if (_currentUser.StudentId is not { } studentId) return ServiceResult<FileLinkDto>.Forbidden();
         var document = await _records.FindDocumentAsync(studentId, documentId, cancellationToken);
         if (document is null) return ServiceResult<FileLinkDto>.NotFound("We could not find that file.");
         try
         {
-            var url = await _storage.CreateReadUrlAsync(document.StorageKey, document.FileName, document.ContentType, cancellationToken);
+            var url = await _storage.CreateReadUrlAsync(document.StorageKey, document.FileName, document.ContentType, cancellationToken, download);
             return ServiceResult<FileLinkDto>.Ok(new FileLinkDto(url?.AbsoluteUri, document.FileName));
         }
         catch (FileNotFoundException)

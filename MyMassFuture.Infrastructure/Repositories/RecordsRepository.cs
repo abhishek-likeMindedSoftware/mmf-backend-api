@@ -57,6 +57,16 @@ public sealed class RecordsRepository : IRecordsRepository
 
     public void AddTask(StudentTask task) => _db.StudentTasks.Add(task);
 
+    public async Task<TaskEvidence> GetTaskEvidenceAsync(Guid studentId, DateTime now, CancellationToken cancellationToken) =>
+        await _db.Students.AsNoTracking().Where(s => s.Id == studentId)
+            .Select(s => new TaskEvidence(
+                _db.OfferStudentActions.Any(a => a.StudentId == studentId && a.FirstViewedAt != null),
+                _db.AffordabilityPlans.Any(p => p.StudentId == studentId),
+                _db.GuardianAccesses.Any(g => g.StudentId == studentId
+                    && (g.Status == GuardianAccessStatus.Active
+                        || (g.Status == GuardianAccessStatus.Invited && (g.ExpiresAt == null || g.ExpiresAt > now))))))
+            .FirstOrDefaultAsync(cancellationToken) ?? TaskEvidence.None;
+
     public void RemoveTask(StudentTask task) => _db.StudentTasks.Remove(task);
 
     // ---------- documents ----------
@@ -121,6 +131,40 @@ public sealed class RecordsRepository : IRecordsRepository
 
     public Task<bool> HasOfferAtAsync(Guid studentId, Guid institutionId, CancellationToken cancellationToken) =>
         _db.Offers.AnyAsync(o => o.StudentId == studentId && o.InstitutionId == institutionId, cancellationToken);
+
+    public async Task<List<DocumentRequestStudentView>> GetDocumentRequestStudentsAsync(
+        Guid? institutionScope, string? search, int limit, CancellationToken cancellationToken)
+    {
+        var text = search?.Trim();
+        var hasText = !string.IsNullOrEmpty(text);
+
+        if (institutionScope is { } college)
+        {
+            // Students who claimed a spot at this college, each once, with the newest of their claims there.
+            var claims = _db.Claims.AsNoTracking().Where(c => c.InstitutionId == college && ActiveStatuses.Contains(c.Status));
+            return await _db.Students.AsNoTracking()
+                .Where(s => claims.Any(c => c.StudentId == s.Id))
+                .Where(s => !hasText
+                    || s.FirstName.Contains(text!) || s.LastName.Contains(text!) || (s.PreferredName != null && s.PreferredName.Contains(text!))
+                    || claims.Any(c => c.StudentId == s.Id && c.ClaimNumber.Contains(text!)))
+                .OrderBy(s => s.LastName).ThenBy(s => s.FirstName).ThenBy(s => s.Id)
+                .Take(limit)
+                .Select(s => new DocumentRequestStudentView(
+                    s.Id, s.FirstName, s.LastName, s.PreferredName, s.Sasid,
+                    claims.Where(c => c.StudentId == s.Id).OrderByDescending(c => c.SubmittedAt).Select(c => c.ClaimNumber).FirstOrDefault(),
+                    claims.Where(c => c.StudentId == s.Id).OrderByDescending(c => c.SubmittedAt).Select(c => (ClaimStatus?)c.Status).FirstOrDefault()))
+                .ToListAsync(cancellationToken);
+        }
+
+        return await _db.Students.AsNoTracking()
+            .Where(s => !hasText
+                || s.FirstName.Contains(text!) || s.LastName.Contains(text!) || (s.PreferredName != null && s.PreferredName.Contains(text!))
+                || s.Sasid.Contains(text!))
+            .OrderBy(s => s.LastName).ThenBy(s => s.FirstName).ThenBy(s => s.Id)
+            .Take(limit)
+            .Select(s => new DocumentRequestStudentView(s.Id, s.FirstName, s.LastName, s.PreferredName, s.Sasid, null, null))
+            .ToListAsync(cancellationToken);
+    }
 
     public Task<Institution?> FindInstitutionAsync(Guid institutionId, CancellationToken cancellationToken) =>
         _db.Institutions.AsNoTracking().FirstOrDefaultAsync(i => i.Id == institutionId, cancellationToken);

@@ -23,6 +23,9 @@ public interface IGuardianRepository
     /// <summary>Whether the student already has a live (not revoked) invitation for this email.</summary>
     Task<bool> HasLiveInviteAsync(Guid studentId, string email, CancellationToken cancellationToken);
 
+    /// <summary>The student's live (not revoked) invitation for this email, tracked, with the guardian row; null when there is none.</summary>
+    Task<GuardianAccess?> FindLiveByEmailAsync(Guid studentId, string email, CancellationToken cancellationToken);
+
     /// <summary>A consent request of a claim, tracked, with the invitation, the guardian and the wording.</summary>
     Task<ConsentRequest?> FindRequestAsync(Guid claimId, Guid accessId, CancellationToken cancellationToken);
 

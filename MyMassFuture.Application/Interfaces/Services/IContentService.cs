@@ -24,6 +24,18 @@ public interface IContentService
     /// <summary>Changes a draft (CONTENT_NOT_DRAFT, CONTENT_MERGE_FIELD_UNKNOWN, VALIDATION_FAILED).</summary>
     Task<ServiceResult<ContentDetailDto>> UpdateAsync(string type, Guid id, UpdateContentRequest request, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Adds a new item as a version 1 draft (acknowledgments only; VALIDATION_FAILED, CONTENT_KEY_EXISTS, CONTENT_MERGE_FIELD_UNKNOWN).
+    /// Students see it once it is published.
+    /// </summary>
+    Task<ServiceResult<ContentDetailDto>> CreateAsync(string type, CreateContentRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes the Published version out of use with no replacement (acknowledgments only; CONTENT_NOT_PUBLISHED). Claims already
+    /// submitted keep what the student accepted.
+    /// </summary>
+    Task<ServiceResult<ContentDetailDto>> RetireAsync(string type, Guid id, CancellationToken cancellationToken);
+
     /// <summary>Copies the version to a new draft of the same key and language (CONTENT_DRAFT_EXISTS).</summary>
     Task<ServiceResult<ContentDetailDto>> NewVersionAsync(string type, Guid id, CancellationToken cancellationToken);
 

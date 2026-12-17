@@ -58,6 +58,9 @@ public sealed class ContentDetailDto : ContentRowDto
     /// <summary>Acknowledgments only.</summary>
     public bool? IsRequired { get; init; }
 
+    /// <summary>Acknowledgments only: the position in the claim's agreements step (lowest first).</summary>
+    public int? SortOrder { get; init; }
+
     /// <summary>Consents only.</summary>
     public ConsentParty? AppliesTo { get; init; }
 
@@ -85,7 +88,14 @@ public sealed record UpdateContentRequest(
     string? Page = null,
     bool? IsRequired = null,
     ConsentParty? AppliesTo = null,
-    bool? Under18Only = null);
+    bool? Under18Only = null,
+    int? SortOrder = null);
+
+/// <summary>
+/// A new item's first draft (acknowledgments only). <see cref="Code"/> is lowercase letters, digits and underscores and never
+/// changes. A null <see cref="SortOrder"/> puts the item last.
+/// </summary>
+public sealed record CreateContentRequest(string Code, string Body, bool? IsRequired = null, int? SortOrder = null);
 
 /// <summary>The language of the new draft (a code from the Language lookup list).</summary>
 public sealed record TranslateContentRequest(string Language);

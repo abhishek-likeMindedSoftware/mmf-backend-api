@@ -10,7 +10,8 @@ namespace MyMassFuture.Api.Tests.Content;
 public sealed class ContentEndpointTests : IClassFixture<AuthApiFactory>
 {
     private const string Update = "{\"body\":\"Hello {{preferred_name}}\",\"title\":\"T\",\"page\":\"claim\"}";
-    private const string Translate = "{\"language\":\"es\"}";
+    private const string Create = "{\"code\":\"endpoint_test_ack\",\"body\":\"I agree.\",\"isRequired\":true}";
+    private const string Translate ="{\"language\":\"es\"}";
     private const string Preview = "{\"type\":\"blocks\",\"body\":\"Hello\",\"language\":\"en\"}";
 
     private static readonly string[] Types = ["blocks", "acknowledgments", "consents", "email-templates"];
@@ -57,6 +58,8 @@ public sealed class ContentEndpointTests : IClassFixture<AuthApiFactory>
         (await Send(HttpMethod.Post, $"{url}/new-version", token)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await Send(HttpMethod.Post, $"{url}/publish", token)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await Send(HttpMethod.Post, $"{url}/translate", token, Translate)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, $"{url}/retire", token)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, "/api/console/content/acknowledgments", token, Create)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Theory]
@@ -73,6 +76,12 @@ public sealed class ContentEndpointTests : IClassFixture<AuthApiFactory>
         (await Send(HttpMethod.Post, $"{url}/new-version", token)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Send(HttpMethod.Post, $"{url}/publish", token)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Send(HttpMethod.Post, $"{url}/translate", token, Translate)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Send(HttpMethod.Post, $"{url}/retire", token)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // A new acknowledgment is created as a draft; the same code twice is a conflict.
+        var create = $"{{\"code\":\"t{Guid.NewGuid().ToString("N")[..20]}\",\"body\":\"I agree.\",\"isRequired\":true}}";
+        (await Send(HttpMethod.Post, "/api/console/content/acknowledgments", token, create)).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await Send(HttpMethod.Post, "/api/console/content/acknowledgments", token, create)).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
     [Fact]

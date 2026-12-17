@@ -17,6 +17,8 @@ public static class PermissionConstants
     public const string StudentsPreview = "students.preview";
     public const string ClaimsWithdrawOnBehalf = "claims.withdrawOnBehalf";
     public const string OffersWithdraw = "offers.withdraw";
+    public const string StudentsManage = "students.manage";
+    public const string OffersManage = "offers.manage";
 
     public const string OfferFilesManage = "offerFiles.manage";
     public const string DeliveriesView = "deliveries.view";
@@ -47,6 +49,7 @@ public static class PermissionConstants
     [
         OverviewView, WorkQueueView,
         StudentsView, StudentsEditContact, StudentsUnlock, StudentsLink, StudentsUnlink, StudentsPreview, ClaimsWithdrawOnBehalf, OffersWithdraw,
+        StudentsManage, OffersManage,
         OfferFilesManage, DeliveriesView, DeliveriesResend, DeliveriesAcknowledge, DocumentRequestsManage,
         ContentView, ContentEdit, RulesManage, ProfileTemplatesView, ProfileTemplatesEdit, ProfileLibraryView, ReferenceView, ReferenceEdit,
         ReportsView,
