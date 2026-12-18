@@ -56,6 +56,9 @@ public interface IClaimRepository
 
     void RemoveAnswer(ProfileAnswer answer);
 
+    /// <summary>Removes a program choice the student dropped in step 2 (a soft delete on save).</summary>
+    void RemoveProgramChoice(ClaimProgram choice);
+
     void AddSubmission(ProfileSubmission submission);
 
     void Add(Claim claim);

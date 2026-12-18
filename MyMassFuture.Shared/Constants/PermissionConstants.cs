@@ -11,6 +11,7 @@ public static class PermissionConstants
 
     public const string StudentsView = "students.view";
     public const string StudentsEditContact = "students.editContact";
+    public const string StudentsEditRecord = "students.editRecord";
     public const string StudentsUnlock = "students.unlock";
     public const string StudentsLink = "students.link";
     public const string StudentsUnlink = "students.unlink";
@@ -52,7 +53,7 @@ public static class PermissionConstants
     public static readonly IReadOnlyList<string> All =
     [
         OverviewView, WorkQueueView,
-        StudentsView, StudentsEditContact, StudentsUnlock, StudentsLink, StudentsUnlink, StudentsPreview, StudentsImpersonate, ClaimsWithdrawOnBehalf, OffersWithdraw,
+        StudentsView, StudentsEditContact, StudentsEditRecord, StudentsUnlock, StudentsLink, StudentsUnlink, StudentsPreview, StudentsImpersonate, ClaimsWithdrawOnBehalf, OffersWithdraw,
         StudentsManage, OffersManage,
         OfferFilesManage, DeliveriesView, DeliveriesResend, DeliveriesAcknowledge, DocumentRequestsManage,
         ContentView, ContentEdit, RulesManage, ProfileTemplatesView, ProfileTemplatesEdit, ProfileLibraryView, ReferenceView, ReferenceEdit,

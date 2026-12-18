@@ -21,6 +21,13 @@ public interface IOfferRepository
     /// <summary>The student's Submitted, Delivered or Acknowledged claim, if any.</summary>
     Task<Claim?> GetActiveClaimAsync(Guid studentId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The "Students can claim again after withdrawing" setting (true before the settings are first saved), whether the student has a
+    /// claim in progress or claimed (Draft, Submitted, Delivered or Acknowledged), and whether they withdrew a claim, in the term. The two
+    /// claim facts are only looked up when the setting is off.
+    /// </summary>
+    Task<(bool AllowClaimAfterWithdrawal, bool HasOpenClaim, bool HasWithdrawnClaim)> GetClaimAgainFactsAsync(Guid studentId, Guid termId, CancellationToken cancellationToken);
+
     Task<Student?> GetStudentAsync(Guid studentId, CancellationToken cancellationToken);
 
     Task<StudentPreference?> GetPreferenceAsync(Guid studentId, CancellationToken cancellationToken);

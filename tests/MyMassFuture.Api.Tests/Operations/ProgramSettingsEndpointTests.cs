@@ -50,12 +50,39 @@ public sealed class ProgramSettingsEndpointTests : IClassFixture<AuthApiFactory>
         (await Send(HttpMethod.Put, TestTokens.Staff(RoleConstants.ProgramAdministrator), body)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task Only_administrators_see_and_send_deadline_reminders()
+    {
+        await _factory.SeedAsync(_ => 0);
+        const string status = Url + "/reminders";
+        const string send = Url + "/reminders/send";
+        var college = TestTokens.Create(AppNames.Console, [RoleConstants.InstitutionUser],
+            new Dictionary<string, string> { [MmfClaimTypes.InstitutionId] = Guid.NewGuid().ToString() });
+
+        (await Send(HttpMethod.Get, TestTokens.Staff(RoleConstants.ProgramAdministrator), url: status)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Send(HttpMethod.Get, TestTokens.Staff(RoleConstants.SuperAdministrator), url: status)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Send(HttpMethod.Get, TestTokens.Staff(RoleConstants.OperationsAnalyst), url: status)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Get, college, url: status)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Get, TestTokens.Student(), url: status)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Get, token: null, url: status)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        (await Send(HttpMethod.Post, TestTokens.Staff(RoleConstants.OperationsAnalyst), url: send)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, TestTokens.Staff(RoleConstants.ReadOnly), url: send)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, college, url: send)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, TestTokens.Student(), url: send)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, token: null, url: send)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // An administrator gets past authorization; whether anything is sent depends on the day, so only the outcome kind is checked.
+        (await Send(HttpMethod.Post, TestTokens.Staff(RoleConstants.ProgramAdministrator), url: send)).StatusCode
+            .Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.BadRequest);
+    }
+
     private static string Body(string reason) => $"{{\"settings\":{Settings},\"reason\":\"{reason}\"}}";
 
-    private async Task<HttpResponseMessage> Send(HttpMethod method, string? token, string? json = null)
+    private async Task<HttpResponseMessage> Send(HttpMethod method, string? token, string? json = null, string url = Url)
     {
         using var client = _factory.CreateClient();
-        using var request = new HttpRequestMessage(method, Url);
+        using var request = new HttpRequestMessage(method, url);
         if (json is not null)
         {
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");

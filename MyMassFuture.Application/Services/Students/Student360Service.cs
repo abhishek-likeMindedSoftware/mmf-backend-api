@@ -26,6 +26,7 @@ public sealed class Student360Service : IStudent360Service
     public const int HistoryPageSize = 50;
     public const int NotificationLogPageSize = 25;
     public const string AuditEditContact = "Staff.EditContact";
+    public const string AuditEditRecord = "Staff.EditRecord";
 
     /// <summary>The bound fields Edit contact changes (StudentProfileTabDto.StaffEditableFields).</summary>
     public static readonly IReadOnlyList<string> StaffEditableFields =
@@ -82,7 +83,7 @@ public sealed class Student360Service : IStudent360Service
         }
 
         var form = await BuildFormAsync(data, cancellationToken);
-        return ServiceResult<StudentProfileTabDto>.Ok(ProfileTab(data.Student, form));
+        return ServiceResult<StudentProfileTabDto>.Ok(ProfileTab(data.Student, data.HighSchoolCode, form));
     }
 
     public async Task<ServiceResult<GridResult<ConsoleOfferRowDto>>> GetOffersAsync(Guid studentId, GridQuery query, CancellationToken cancellationToken) =>
@@ -226,7 +227,76 @@ public sealed class Student360Service : IStudent360Service
         _auditContext.Reason = request.Reason.Trim();
         _auditContext.AddAction(AuditEditContact, nameof(Student), student.Id);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return ServiceResult<StudentProfileTabDto>.Ok(ProfileTab(student, form));
+        return ServiceResult<StudentProfileTabDto>.Ok(ProfileTab(student, data.HighSchoolCode, form));
+    }
+
+    public async Task<ServiceResult<StudentProfileTabDto>> UpdateRecordAsync(Guid studentId, UpdateStudentRecordRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var data = ConsoleCaller.IsStaff(_currentUser) ? await _profiles.GetStudentFormDataAsync(studentId, cancellationToken) : null;
+        if (data is null)
+        {
+            return ServiceResult<StudentProfileTabDto>.NotFound();
+        }
+
+        if (!ConsoleCaller.IsStaffOperator(_currentUser))
+        {
+            return ServiceResult<StudentProfileTabDto>.Forbidden();
+        }
+
+        if (!ReasonRules.IsValid(request.Reason))
+        {
+            return ServiceResult<StudentProfileTabDto>.Invalid(ErrorCodes.ReasonRequired, ReasonMessage);
+        }
+
+        var problems = StudentRecordRules.Check(request, request.DateOfBirth, request.State, _clock.EasternToday);
+        if (problems.Count > 0)
+        {
+            return ServiceResult<StudentProfileTabDto>.ValidationFailed(problems);
+        }
+
+        // The current school is kept even when it has since been made inactive; a different school must be active.
+        var code = request.HighSchoolCode.Trim();
+        var keepSchool = string.Equals(code, data.HighSchoolCode, StringComparison.OrdinalIgnoreCase);
+        var school = keepSchool ? new HighSchoolRef(data.Student.HighSchoolId, data.HighSchoolName) : await _reference.FindActiveHighSchoolAsync(code, cancellationToken);
+        if (school is null)
+        {
+            return ServiceResult<StudentProfileTabDto>.ValidationFailed(
+                new Dictionary<string, string[]> { ["highSchoolCode"] = [$"No active high school has the DESE code {code}."] });
+        }
+
+        var student = (await _students.FindAsync(studentId, cancellationToken))!;
+        student.FirstName = request.FirstName.Trim();
+        student.MiddleName = Clean(request.MiddleName);
+        student.LastName = request.LastName.Trim();
+        student.Suffix = Clean(request.Suffix);
+        student.DateOfBirth = request.DateOfBirth!.Value;
+        student.HighSchoolId = school.Id;
+        student.GraduationYear = request.GraduationYear!.Value;
+        student.MiddleSchoolName = Clean(request.MiddleSchoolName);
+        student.AddressLine1 = request.AddressLine1.Trim();
+        student.AddressLine2 = Clean(request.AddressLine2);
+        student.City = request.City.Trim();
+        student.State = request.State.Trim().ToUpperInvariant();
+        student.PostalCode = request.PostalCode.Trim();
+        await StudentAccountName.SyncAsync(student, _accounts, cancellationToken);
+
+        // Completeness counts the bound record questions too, so it is worked out again on the changed record.
+        var schoolCode = keepSchool ? data.HighSchoolCode : code;
+        var changed = new StudentFormData
+        {
+            Student = student, HighSchoolName = school.Name, HighSchoolCode = schoolCode, Answers = data.Answers, Entries = data.Entries,
+        };
+        var form = await BuildFormAsync(changed, cancellationToken);
+        if (form is not null)
+        {
+            student.ProfileCompletenessPercent = form.CompletenessPercent;
+        }
+
+        _auditContext.Reason = request.Reason.Trim();
+        _auditContext.AddAction(AuditEditRecord, nameof(Student), student.Id);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ServiceResult<StudentProfileTabDto>.Ok(ProfileTab(student, schoolCode, form), "The record is saved.");
     }
 
     /// <summary>The student's resolved profile form for DHE staff (Hidden and DHE-only questions included); null when no template is published.</summary>
@@ -246,12 +316,14 @@ public sealed class Student360Service : IStudent360Service
             new ProfileFormOptions(HideDheOnly: false, IncludeHidden: true));
     }
 
-    private static StudentProfileTabDto ProfileTab(Student student, ProfileFormDto? form) => new()
+    private static StudentProfileTabDto ProfileTab(Student student, string highSchoolCode, ProfileFormDto? form) => new()
     {
         Sasid = student.Sasid,
         Form = form,
         StaffEditableFields = StaffEditableFields,
         Contact = new StudentContactDto(student.PreferredName, student.Email, student.MobilePhone, student.SmsOptIn, student.PreferredLanguage),
+        Record = new StudentRecordDto(
+            student.FirstName, student.MiddleName, student.LastName, student.Suffix, student.DateOfBirth, highSchoolCode, student.GraduationYear),
         Dese = new StudentDeseFactsDto(
             student.AddressLine1, student.AddressLine2, student.City, student.State, student.PostalCode, student.MiddleSchoolName),
     };

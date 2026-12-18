@@ -62,6 +62,8 @@ public sealed class PortalHomeService : IPortalHomeService
         var tasks = (await _records.GetTasksAsync(studentId, cancellationToken)).Where(t => t.Status != StudentTaskStatus.Done);
         var (events, _) = await _records.GetEventsAsync(studentId, null, 1, RecentActivity, cancellationToken);
         var preference = student.Preference;
+        // Only a student who withdrew and has nothing in progress can be stopped from claiming again (Program Settings).
+        var canClaimAgain = withdrawn is null || (await _claims.GetSettingsAsync(cancellationToken)).AllowClaimAfterWithdrawal;
 
         return ServiceResult<HomeDto>.Ok(new HomeDto(
             student.PreferredName ?? student.FirstName, OfferService.ToDto(term), DaysLeft(term), offers.Count, offers.Select(o => o.InstitutionId).Distinct().Count(),
@@ -69,7 +71,8 @@ public sealed class PortalHomeService : IPortalHomeService
             step, claim is null ? null : Summary(claim), claim is null ? null : ClaimTracker.For(claim),
             TaskService.Sort(tasks).Take(HomeTasks).Select(t => TaskService.ToDto(t, _clock.EasternToday)).ToList(),
             events.Select(RecordMapper.Event).ToList(),
-            preference is { OnboardingSkippedAt: not null, OnboardingCompletedAt: null }));
+            preference is { OnboardingSkippedAt: not null, OnboardingCompletedAt: null },
+            ClaimRules.WindowOpen(term, _clock.UtcNow), canClaimAgain));
     }
 
     public async Task<ServiceResult<NavCountsDto>> NavCountsAsync(CancellationToken cancellationToken)

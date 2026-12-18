@@ -110,6 +110,8 @@ public sealed class ClaimRepository : IClaimRepository
 
     public void RemoveAnswer(ProfileAnswer answer) => _db.ProfileAnswers.Remove(answer);
 
+    public void RemoveProgramChoice(ClaimProgram choice) => _db.ClaimPrograms.Remove(choice);
+
     public void AddSubmission(ProfileSubmission submission) => _db.ProfileSubmissions.Add(submission);
 
     public void Add(Claim claim) => _db.Claims.Add(claim);

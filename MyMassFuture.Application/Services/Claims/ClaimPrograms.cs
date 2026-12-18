@@ -30,25 +30,24 @@ public static class ClaimPrograms
     }
 
     /// <summary>
-    /// Makes <paramref name="programs"/> the claim's choices, in that order: a choice kept keeps its row, a dropped one is removed
-    /// (a soft delete when the caller saves) and a new one is added. The first program becomes <see cref="Claim.ProgramId"/>.
+    /// Makes <paramref name="programs"/> the claim's choices, in that order: a choice kept keeps its row and a new one is added.
+    /// The first program becomes <see cref="Claim.ProgramId"/>. Returns the dropped rows: the caller removes them through the
+    /// repository (a soft delete on save). They stay in <see cref="Claim.ProgramChoices"/>, because taking a row out of the
+    /// collection severs a required relationship whose delete is Restrict, and EF Core refuses to save that.
     /// </summary>
-    public static void Set(Claim claim, IReadOnlyList<Program> programs)
+    public static IReadOnlyList<ClaimProgram> Set(Claim claim, IReadOnlyList<Program> programs)
     {
         ArgumentNullException.ThrowIfNull(claim);
         ArgumentNullException.ThrowIfNull(programs);
         if (programs.Count == 0) throw new ArgumentException("Choose at least one program, or use Clear for not sure yet.", nameof(programs));
 
-        var wanted = programs.Select(p => p.Id).ToList();
-        foreach (var dropped in claim.ProgramChoices.Where(c => !wanted.Contains(c.ProgramId)).ToList())
-        {
-            claim.ProgramChoices.Remove(dropped);
-        }
+        var wanted = programs.Select(p => p.Id).ToHashSet();
+        var dropped = claim.ProgramChoices.Where(c => !c.IsDeleted && !wanted.Contains(c.ProgramId)).ToList();
 
         for (var i = 0; i < programs.Count; i++)
         {
             var program = programs[i];
-            var row = claim.ProgramChoices.FirstOrDefault(c => c.ProgramId == program.Id);
+            var row = claim.ProgramChoices.FirstOrDefault(c => !c.IsDeleted && c.ProgramId == program.Id);
             if (row is null)
             {
                 claim.ProgramChoices.Add(new ClaimProgram { Claim = claim, ClaimId = claim.Id, ProgramId = program.Id, Program = program, SortOrder = i + 1 });
@@ -62,15 +61,16 @@ public static class ClaimPrograms
         claim.ProgramId = programs[0].Id;
         claim.Program = programs[0];
         claim.ProgramUndecided = false;
+        return dropped;
     }
 
-    /// <summary>"Not sure yet": no program, no choices.</summary>
-    public static void Clear(Claim claim)
+    /// <summary>"Not sure yet": no program. Returns every choice for the caller to remove, as <see cref="Set"/> does.</summary>
+    public static IReadOnlyList<ClaimProgram> Clear(Claim claim)
     {
         ArgumentNullException.ThrowIfNull(claim);
-        foreach (var choice in claim.ProgramChoices.ToList()) claim.ProgramChoices.Remove(choice);
         claim.ProgramId = null;
         claim.Program = null;
         claim.ProgramUndecided = true;
+        return claim.ProgramChoices.Where(c => !c.IsDeleted).ToList();
     }
 }

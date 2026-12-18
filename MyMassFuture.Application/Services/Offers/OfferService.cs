@@ -243,8 +243,8 @@ public sealed class OfferService : IOfferService
     // ---------- rules ----------
 
     /// <summary>First match wins (PORT-FROM-MOCK 1.1); the rule lives in <see cref="ClaimRules"/> so the claim itself uses the same one.</summary>
-    private ClaimabilityDto ClaimabilityFor(Offer offer, Term term, Claim? activeClaim) =>
-        ClaimRules.Claimability(offer, term, activeClaim, _clock.UtcNow);
+    private ClaimabilityDto ClaimabilityFor(Offer offer, Term term, Claim? activeClaim, bool claimAgainBlocked) =>
+        ClaimRules.Claimability(offer, term, activeClaim, _clock.UtcNow, claimAgainBlocked);
 
     /// <summary>"Sorted for you": the student's priorities in order. Sorting never hides an offer.</summary>
     private async Task<List<Offer>> SortForYouAsync(List<Offer> offers, Guid studentId, CancellationToken cancellationToken)
@@ -335,12 +335,14 @@ public sealed class OfferService : IOfferService
     {
         var term = await _repository.GetCurrentTermAsync(cancellationToken) ?? offer.Term;
         var claim = await _repository.GetActiveClaimAsync(studentId, cancellationToken);
+        var (allowAgain, hasOpen, withdrew) = await _repository.GetClaimAgainFactsAsync(studentId, term.Id, cancellationToken);
         var actions = await _repository.GetActionsAsync(studentId, cancellationToken);
         actions.TryGetValue(offer.Id, out var action);
         var card = Card(offer, action?.IsSaved ?? false);
+        var claimability = ClaimabilityFor(offer, term, claim, ClaimRules.ClaimAgainBlocked(allowAgain, hasOpen, withdrew));
         return new OfferDetailDto(
             card.Slug, card.Institution, card.ProgramName, card.OfferType, card.Status, card.EstimatedNetCost, card.IsSaved, card.IsSampleFigure,
-            ToDto(term), CostOf(offer), AidOf(offer), offer.AdditionalStepNote, ClaimabilityFor(offer, term, claim), action?.PrivateNote, offer.Program?.Credential);
+            ToDto(term), CostOf(offer), AidOf(offer), offer.AdditionalStepNote, claimability, action?.PrivateNote, offer.Program?.Credential);
     }
 
     private async Task<ServiceResult<PlanDto>> BuildPlanAsync(Guid studentId, Offer offer, AffordabilityPlan? plan, CancellationToken cancellationToken)

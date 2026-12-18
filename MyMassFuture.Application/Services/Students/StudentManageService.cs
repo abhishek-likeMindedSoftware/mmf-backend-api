@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
@@ -22,7 +21,6 @@ public sealed class StudentManageService : IStudentManageService
     private const string EmailExistsMessage = "Another student has this email address. Each student needs their own.";
     private const string LinkedMessage = "This record is linked to an account. Unlink it first.";
     private const string ClaimMessage = "This student has a claim. Withdraw the claim first.";
-    private const int FirstBirthYear = StudentManageLimits.FirstBirthYear;
 
     private readonly IStudentRepository _students;
     private readonly IStudentRecordService _records;
@@ -162,37 +160,17 @@ public sealed class StudentManageService : IStudentManageService
         return ServiceResult.Ok("The student is deleted.");
     }
 
-    /// <summary>The request's own rules (lengths, formats), then the ones that need today's date or a list.</summary>
+    /// <summary>The record rules shared with Edit record, then the preferred language.</summary>
     private static Dictionary<string, string[]> Check(CreateStudentRequest request, DateOnly today)
     {
-        var results = new List<ValidationResult>();
-        Validator.TryValidateObject(request, new ValidationContext(request), results, validateAllProperties: true);
-        var problems = results
-            .SelectMany(r => r.MemberNames.DefaultIfEmpty(string.Empty).Select(name => (Name: CamelCase(name), Message: r.ErrorMessage ?? "The value is not valid.")))
-            .GroupBy(p => p.Name)
-            .ToDictionary(g => g.Key, g => g.Select(p => p.Message).ToArray());
-
-        void Add(string field, string message) => problems[field] = problems.TryGetValue(field, out var existing) ? [.. existing, message] : [message];
-
-        if (request.DateOfBirth is { } birth && (birth > today || birth.Year < FirstBirthYear))
-        {
-            Add("dateOfBirth", "The date of birth is not valid.");
-        }
-
+        var problems = StudentRecordRules.Check(request, request.DateOfBirth, request.State, today);
         if (Clean(request.PreferredLanguage) is { } language && !StudentManageLimits.Languages.Contains(language.ToLowerInvariant()))
         {
-            Add("preferredLanguage", $"The preferred language must be one of {string.Join(", ", StudentManageLimits.Languages)}.");
-        }
-
-        if (!UsStates.All.Contains(request.State.Trim().ToUpperInvariant()) && !problems.ContainsKey("state"))
-        {
-            Add("state", "The state must be a two-letter code such as MA.");
+            StudentRecordRules.Add(problems, "preferredLanguage", $"The preferred language must be one of {string.Join(", ", StudentManageLimits.Languages)}.");
         }
 
         return problems;
     }
 
-    private static string CamelCase(string name) => name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name[1..];
-
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string? Clean(string? value) => StudentRecordRules.Clean(value);
 }

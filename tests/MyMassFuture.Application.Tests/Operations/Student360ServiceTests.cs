@@ -221,6 +221,89 @@ public sealed class Student360ServiceTests : IDisposable
         (await _host.Query(db => db.Students.Where(s => s.Id == maya).Select(s => s.PreferredLanguage).SingleAsync())).Should().Be("en");
     }
 
+    [Fact]
+    public async Task Edit_record_changes_the_names_schools_and_address_syncs_the_account_and_is_audited()
+    {
+        await _host.SeedAsync();
+        var luis = await _host.LuisAsync();
+        var maya = await _host.StudentIdAsync(MayaSasid);
+        var currentSchoolId = await _host.Query(db => db.Students.Where(s => s.Id == maya).Select(s => s.HighSchoolId).SingleAsync());
+        var other = await _host.Query(db => db.HighSchools.Where(h => h.IsActive && h.Id != currentSchoolId)
+            .OrderBy(h => h.DeseOrgCode)
+            .Select(h => new { h.Id, h.DeseOrgCode })
+            .FirstAsync());
+        var request = Record(other.DeseOrgCode);
+
+        var result = await _host.Tabs(luis, s => s.UpdateRecordAsync(maya, request, default));
+
+        result.Success.Should().BeTrue(result.Message);
+        result.Data!.Record.Should().Be(new StudentRecordDto("Maya", "Rose", "Santos-Lee", "Jr.", new DateOnly(2008, 3, 9), other.DeseOrgCode, 2027));
+        result.Data.Dese.MiddleSchoolName.Should().Be("Riverside Middle School");
+        result.Data.Dese.AddressLine2.Should().BeNull();
+        var student = await _host.Query(db => db.Students.Include(s => s.User).SingleAsync(s => s.Id == maya));
+        student.HighSchoolId.Should().Be(other.Id);
+        student.City.Should().Be("Lowell");
+        student.State.Should().Be("MA");
+        student.User!.LastName.Should().Be("Santos-Lee");
+        student.ProfileCompletenessPercent.Should().Be(result.Data.Form!.CompletenessPercent);
+
+        var audit = await _host.Query(db => db.AuditLogs.SingleAsync(a => a.Action == Student360Service.AuditEditRecord && a.EntityId == maya));
+        audit.Reason.Should().Be(Reason);
+    }
+
+    [Fact]
+    public async Task Edit_record_keeps_the_current_school_and_refuses_read_only_users_a_short_reason_and_bad_values()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var maya = await _host.StudentIdAsync(MayaSasid);
+        var current = (await _host.Tabs(erin, s => s.GetProfileAsync(maya, default))).Data!.Record.HighSchoolCode;
+
+        (await _host.Tabs(erin, s => s.UpdateRecordAsync(maya, Record(current.ToLowerInvariant()), default))).Success.Should().BeTrue();
+
+        (await _host.Tabs(await _host.ReadOnlyAsync(), s => s.UpdateRecordAsync(maya, Record(current), default)))
+            .Kind.Should().Be(ServiceResultKind.Forbidden);
+        (await _host.Tabs(await _host.InstitutionUserAsync(), s => s.UpdateRecordAsync(maya, Record(current), default)))
+            .Kind.Should().Be(ServiceResultKind.NotFound);
+        (await _host.Tabs(erin, s => s.UpdateRecordAsync(Guid.NewGuid(), Record(current), default)))
+            .Kind.Should().Be(ServiceResultKind.NotFound);
+
+        var shortReason = Record(current);
+        shortReason.Reason = "short";
+        (await _host.Tabs(erin, s => s.UpdateRecordAsync(maya, shortReason, default))).ErrorCode.Should().Be(ErrorCodes.ReasonRequired);
+
+        var unknownSchool = await _host.Tabs(erin, s => s.UpdateRecordAsync(maya, Record("99999999"), default));
+        unknownSchool.ErrorCode.Should().Be(ErrorCodes.ValidationFailed);
+        unknownSchool.Errors.Should().ContainKey("highSchoolCode");
+
+        var bad = Record(current);
+        bad.FirstName = " ";
+        bad.DateOfBirth = new DateOnly(2099, 1, 1);
+        bad.State = "ZZ";
+        var invalid = await _host.Tabs(erin, s => s.UpdateRecordAsync(maya, bad, default));
+        invalid.ErrorCode.Should().Be(ErrorCodes.ValidationFailed);
+        invalid.Errors.Should().ContainKeys("firstName", "dateOfBirth", "state");
+        (await _host.Query(db => db.Students.Where(s => s.Id == maya).Select(s => s.FirstName).SingleAsync())).Should().Be("Maya");
+    }
+
+    private static UpdateStudentRecordRequest Record(string highSchoolCode) => new()
+    {
+        FirstName = " Maya ",
+        MiddleName = "Rose",
+        LastName = "Santos-Lee",
+        Suffix = "Jr.",
+        DateOfBirth = new DateOnly(2008, 3, 9),
+        HighSchoolCode = highSchoolCode,
+        GraduationYear = 2027,
+        MiddleSchoolName = " Riverside Middle School ",
+        AddressLine1 = "40 Pine St",
+        AddressLine2 = " ",
+        City = "Lowell",
+        State = "ma",
+        PostalCode = "01852",
+        Reason = Reason,
+    };
+
     private static UpdateStudentContactRequest Contact(string? email, string? mobilePhone, bool smsOptIn) => new()
     {
         PreferredName = " Mia ",

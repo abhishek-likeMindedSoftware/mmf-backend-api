@@ -66,6 +66,12 @@ public sealed class ReferenceRepository : IReferenceRepository
     public Task<Guid?> FindInstitutionIdAsync(string code, CancellationToken cancellationToken) =>
         _db.Institutions.AsNoTracking().Where(i => i.Code == code).Select(i => (Guid?)i.Id).FirstOrDefaultAsync(cancellationToken);
 
+    public Task<HighSchoolRef?> FindActiveHighSchoolAsync(string deseOrgCode, CancellationToken cancellationToken) =>
+        _db.HighSchools.AsNoTracking()
+            .Where(h => h.IsActive && h.DeseOrgCode == deseOrgCode)
+            .Select(h => new HighSchoolRef(h.Id, h.Name))
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<StudentRef>> SearchStudentsAsync(string query, int max, CancellationToken cancellationToken)
     {
         var term = query.Trim();

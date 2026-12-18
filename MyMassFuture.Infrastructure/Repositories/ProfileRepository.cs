@@ -83,7 +83,7 @@ public sealed class ProfileRepository : IProfileRepository
     {
         var record = await _db.Students.AsNoTracking()
             .Where(s => s.Id == studentId && s.IsActive)
-            .Select(s => new { Student = s, HighSchoolName = s.HighSchool.Name })
+            .Select(s => new { Student = s, HighSchoolName = s.HighSchool.Name, HighSchoolCode = s.HighSchool.DeseOrgCode })
             .FirstOrDefaultAsync(cancellationToken);
         if (record is null)
         {
@@ -98,6 +98,9 @@ public sealed class ProfileRepository : IProfileRepository
             .OrderBy(e => e.SortOrder)
             .ToListAsync(cancellationToken);
 
-        return new StudentFormData { Student = record.Student, HighSchoolName = record.HighSchoolName, Answers = answers, Entries = entries };
+        return new StudentFormData
+        {
+            Student = record.Student, HighSchoolName = record.HighSchoolName, HighSchoolCode = record.HighSchoolCode, Answers = answers, Entries = entries,
+        };
     }
 }

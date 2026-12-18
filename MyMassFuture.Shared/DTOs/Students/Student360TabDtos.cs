@@ -16,7 +16,14 @@ public sealed record StudentContactDto(string? PreferredName, string? Email, str
 public sealed record StudentDeseFactsDto(
     string AddressLine1, string? AddressLine2, string City, string State, string PostalCode, string? MiddleSchoolName);
 
-/// <summary><c>GET /api/console/students/{id}/profile</c> and the result of <c>PUT .../contact</c>.</summary>
+/// <summary>
+/// The school record fields staff may change through Edit record, as they are now (the address and middle school are in
+/// <see cref="StudentDeseFactsDto"/>).
+/// </summary>
+public sealed record StudentRecordDto(
+    string FirstName, string? MiddleName, string LastName, string? Suffix, DateOnly DateOfBirth, string HighSchoolCode, int GraduationYear);
+
+/// <summary><c>GET /api/console/students/{id}/profile</c> and the result of <c>PUT .../contact</c> and <c>PUT .../record</c>.</summary>
 public sealed class StudentProfileTabDto
 {
     /// <summary>The full SASID, staff only.</summary>
@@ -29,6 +36,9 @@ public sealed class StudentProfileTabDto
     public IReadOnlyList<string> StaffEditableFields { get; init; } = [];
 
     public StudentContactDto Contact { get; init; } = new(null, null, null, false, string.Empty);
+
+    /// <summary>The names, date of birth, high school and graduation year Edit record changes.</summary>
+    public StudentRecordDto Record { get; init; } = new(string.Empty, null, string.Empty, null, default, string.Empty, 0);
 
     /// <summary>The home address and middle school from DESE (staff only; the portal never shows the middle school).</summary>
     public StudentDeseFactsDto Dese { get; init; } = new(string.Empty, null, string.Empty, string.Empty, string.Empty, null);

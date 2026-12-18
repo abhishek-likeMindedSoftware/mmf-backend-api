@@ -321,6 +321,28 @@ public sealed class ClaimServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Changing_the_one_program_and_changing_back_saves_each_time()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var claim = await StartAsync(maya, (await OfferSlugsAsync(maya))[0]);
+        var n = claim.ClaimNumber;
+        var codes = claim.Programs.Select(p => p.Code).Take(2).ToList();
+        codes.Should().HaveCount(2, "the test needs a college with two direct admission programs");
+
+        foreach (var code in new[] { codes[0], codes[1], codes[0] })
+        {
+            var saved = await As(maya, s => s.SaveProgramStepAsync(n, new SaveStep2Request(code, false), default));
+            saved.Success.Should().BeTrue(saved.Message);
+            saved.Data!.ProgramCodes.Should().Equal(code);
+        }
+
+        (await _host.Query(db => db.ClaimPrograms.CountAsync(p => p.Claim.ClaimNumber == n))).Should().Be(1);
+        (await _host.Query(db => db.ClaimPrograms.IgnoreQueryFilters().CountAsync(p => p.Claim.ClaimNumber == n && p.IsDeleted)))
+            .Should().Be(2, "dropped choices are soft deleted, never hard deleted");
+    }
+
+    [Fact]
     public async Task A_draft_with_several_programs_must_choose_one_after_the_college_turns_the_setting_off()
     {
         await _host.SeedAsync();
@@ -652,6 +674,12 @@ public sealed class ClaimServiceTests : IDisposable
             return await db.SaveChangesAsync();
         });
 
+        // The portal is told first, so it hides the button; the call is refused anyway.
+        var options = (await As(maya, s => s.GetAsync(claim.ClaimNumber, default))).Data!.ChangeOptions!;
+        options.CanWithdraw.Should().BeFalse();
+        options.CanChangeSelection.Should().BeTrue();
+        options.UnavailableReason.Should().BeNull();
+
         var refused = await As(maya, s => s.WithdrawAsync(claim.ClaimNumber, new WithdrawRequest("CHANGED_MIND"), default));
 
         refused.ErrorCode.Should().Be(ErrorCodes.ClaimWithdrawNotAllowed);
@@ -675,6 +703,9 @@ public sealed class ClaimServiceTests : IDisposable
         var refused = await As(maya, s => s.StartAsync(new StartClaimRequest(slugs[1]), default));
 
         refused.ErrorCode.Should().Be(ErrorCodes.ClaimAfterWithdrawalNotAllowed);
+        ClaimRules.ClaimAgainBlocked(allowClaimAfterWithdrawal: false, hasOpenClaim: false, hasWithdrawnClaim: true).Should().BeTrue();
+        ClaimRules.ClaimAgainBlocked(allowClaimAfterWithdrawal: false, hasOpenClaim: true, hasWithdrawnClaim: true).Should().BeFalse();
+        ClaimRules.ClaimAgainBlocked(allowClaimAfterWithdrawal: true, hasOpenClaim: false, hasWithdrawnClaim: true).Should().BeFalse();
     }
 
     [Fact]
@@ -691,6 +722,10 @@ public sealed class ClaimServiceTests : IDisposable
         var late = await As(maya, s => s.WithdrawAsync(claim.ClaimNumber, new WithdrawRequest("X"), default), WindowClosed);
 
         late.ErrorCode.Should().Be("CLAIM_CHANGE_DEADLINE_PASSED");
+        var options = (await As(maya, s => s.GetAsync(claim.ClaimNumber, default), WindowClosed)).Data!.ChangeOptions!;
+        options.CanWithdraw.Should().BeFalse();
+        options.CanChangeSelection.Should().BeFalse();
+        options.UnavailableReason.Should().Be(ErrorCodes.ClaimChangeDeadlinePassed);
     }
 
     [Fact]

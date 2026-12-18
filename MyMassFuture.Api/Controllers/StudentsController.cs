@@ -188,6 +188,13 @@ public sealed class StudentsController : ApiControllerBase
         Guid id, [FromBody] UpdateStudentContactRequest request, CancellationToken cancellationToken) =>
         FromResult(await _tabs.UpdateContactAsync(id, request, cancellationToken));
 
+    /// <summary>Edit record: the student's names, date of birth, high school, graduation year, middle school and address (audited, with a reason).</summary>
+    [HttpPut("{id:guid}/record")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    public async Task<ActionResult<ApiResponse<StudentProfileTabDto>>> UpdateRecord(
+        Guid id, [FromBody] UpdateStudentRecordRequest request, CancellationToken cancellationToken) =>
+        FromResult(await _tabs.UpdateRecordAsync(id, request, cancellationToken));
+
     [HttpPost("{id:guid}/unlock")]
     [Authorize(Policy = PolicyConstants.StaffOperator)]
     public async Task<ActionResult<ApiResponse<Student360Dto>>> Unlock(Guid id, [FromBody] ReasonRequest request, CancellationToken cancellationToken) =>

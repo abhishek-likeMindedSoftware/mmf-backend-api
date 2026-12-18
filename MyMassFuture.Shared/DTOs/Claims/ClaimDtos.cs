@@ -25,7 +25,15 @@ public sealed record ClaimDto(
     IReadOnlyList<TemplateItemDto> Acknowledgments, IReadOnlyList<TemplateItemDto> Consents, string? TypedName,
     bool RequiresGuardianConsent, ClaimGuardianConsentDto GuardianConsent,
     bool HasCollegeQuestions, string CollegeShortName,
-    IReadOnlyList<string> ProgramCodes, bool AllowMultiplePrograms);
+    IReadOnlyList<string> ProgramCodes, bool AllowMultiplePrograms,
+    ClaimChangeOptionsDto? ChangeOptions = null);
+
+/// <summary>
+/// What the student can do with a submitted claim now (Program Settings and the term's change-selection deadline). Null for a draft
+/// or a withdrawn claim. <c>UnavailableReason</c> is <c>CLAIM_CHANGE_DEADLINE_PASSED</c> or <c>CLAIM_CHANGE_NOT_ALLOWED</c> when neither
+/// action is open; <c>CanClaimAgain</c> says whether withdrawing leaves the student free to claim another offer.
+/// </summary>
+public sealed record ClaimChangeOptionsDto(bool CanWithdraw, bool CanChangeSelection, bool CanClaimAgain, DateTime ChangeDeadlineAt, string? UnavailableReason);
 
 /// <summary>One step in the wizard, in the order the student sees it. <c>Key</c> is stable: profile, program, housing, contact, college, agreements.</summary>
 public sealed record ClaimStepDto(int Step, string Key, string Title, bool Valid, string? Message);
@@ -57,6 +65,13 @@ public sealed class ClaimFormValuesRequest
 {
     public string? Lang { get; init; }
     public IReadOnlyDictionary<string, System.Text.Json.JsonElement> Values { get; init; } = new Dictionary<string, System.Text.Json.JsonElement>();
+
+    /// <summary>
+    /// Saving the Student Profile form only: the key of one top-level section (one card the student edits). Only that section's
+    /// questions are checked and written, so an empty required answer in another card does not stop it. Null saves the whole form.
+    /// The college claim form ignores it.
+    /// </summary>
+    public string? SectionKey { get; init; }
 }
 
 /// <summary>

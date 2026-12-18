@@ -25,11 +25,17 @@ public sealed record ChoiceCategoryView(string Code, string Name, IReadOnlyList<
 
 public sealed record ChoiceView(string Code, string Label);
 
+/// <summary>An active high school, as Student 360 Edit record needs it.</summary>
+public sealed record HighSchoolRef(Guid Id, string Name);
+
 /// <summary>What a student's form preview needs: the record's columns, profile answers and repeatable entries.</summary>
 public sealed class StudentFormData
 {
     public required Student Student { get; init; }
     public required string HighSchoolName { get; init; }
+
+    /// <summary>The DESE organization code of the student's high school (Student 360 Edit record).</summary>
+    public string HighSchoolCode { get; init; } = string.Empty;
     public required IReadOnlyList<ProfileAnswer> Answers { get; init; }
     public required IReadOnlyList<ProfileSectionEntry> Entries { get; init; }
 }

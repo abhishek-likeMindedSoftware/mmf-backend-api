@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Services.Public;
+using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Repositories;
 using MyMassFuture.Shared.Enums;
 
@@ -49,6 +50,24 @@ public sealed class PublicServiceTests : IDisposable
         (await Service(s => s.GetContentAsync("no_such_block", "en", default))).Success.Should().BeFalse();
         var french = await Service(s => s.GetContentAsync("help_faq", "fr", default));
         french.Data!.Language.Should().Be("en");
+    }
+
+    [Fact]
+    public async Task A_published_translation_in_any_portal_language_is_served_and_the_rest_fall_back_to_English()
+    {
+        await _host.SeedAsync();
+        await using (var context = _host.Db.NewContext())
+        {
+            context.ContentBlocks.Add(new ContentBlock
+            {
+                Key = "help_faq", Page = "help", Language = "zh", Title = "常见问题", BodyMarkdown = "### 问题\n\n回答", Status = PublishStatus.Published,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        (await Service(s => s.GetContentAsync("help_faq", "zh", default))).Data!.Language.Should().Be("zh");
+        (await Service(s => s.GetContentAsync("help_faq", "zh-CN", default))).Data!.Language.Should().Be("zh");
+        (await Service(s => s.GetContentAsync("help_faq", "ru", default))).Data!.Language.Should().Be("en");
     }
 
     [Fact]

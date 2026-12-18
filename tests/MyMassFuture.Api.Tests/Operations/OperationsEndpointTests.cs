@@ -58,7 +58,7 @@ public sealed class OperationsEndpointTests : IClassFixture<AuthApiFactory>
             (HttpMethod.Put, $"/api/console/offer-file-records/{id}"),
             (HttpMethod.Get, WorkItems), (HttpMethod.Get, $"{WorkItems}/counts"), (HttpMethod.Post, $"{WorkItems}/assign"),
             (HttpMethod.Post, $"{WorkItems}/{id}/resolve"), (HttpMethod.Post, $"{Students}/{id}/unlock"), (HttpMethod.Post, $"{Students}/{id}/link"),
-            (HttpMethod.Put, $"{Students}/{id}/contact"),
+            (HttpMethod.Put, $"{Students}/{id}/contact"), (HttpMethod.Put, $"{Students}/{id}/record"),
         };
 
         foreach (var (method, url) in calls)
@@ -90,7 +90,7 @@ public sealed class OperationsEndpointTests : IClassFixture<AuthApiFactory>
     }
 
     [Fact]
-    public async Task Student_360_tabs_are_for_staff_and_edit_contact_for_staff_operators()
+    public async Task Student_360_tabs_are_for_staff_and_edit_contact_and_record_for_staff_operators()
     {
         var studentId = await _factory.SeedAsync(s => s.AddStudent(null, LinkStatus.NotLinked, sasid: "1066660002").Id);
         var college = TestTokens.Create(AppNames.Console, [RoleConstants.InstitutionUser],
@@ -111,6 +111,16 @@ public sealed class OperationsEndpointTests : IClassFixture<AuthApiFactory>
         (await Send(HttpMethod.Put, $"{Students}/{studentId}/contact", TestTokens.Staff(RoleConstants.OperationsAnalyst), ShortReason))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await Send(HttpMethod.Put, $"{Students}/{Guid.NewGuid()}/contact", TestTokens.Staff(RoleConstants.ProgramAdministrator), ShortReason))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        const string RecordShortReason =
+            "{\"firstName\":\"Ana\",\"lastName\":\"Lee\",\"dateOfBirth\":\"2008-05-14\",\"highSchoolCode\":\"00000000\",\"graduationYear\":2027," +
+            "\"addressLine1\":\"1 Main St\",\"city\":\"Salem\",\"state\":\"MA\",\"postalCode\":\"01970\",\"reason\":\"short\"}";
+        (await Send(HttpMethod.Put, $"{Students}/{studentId}/record", TestTokens.Staff(RoleConstants.ReadOnly), RecordShortReason))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Put, $"{Students}/{studentId}/record", TestTokens.Staff(RoleConstants.OperationsAnalyst), RecordShortReason))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Send(HttpMethod.Put, $"{Students}/{Guid.NewGuid()}/record", TestTokens.Staff(RoleConstants.ProgramAdministrator), RecordShortReason))
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 

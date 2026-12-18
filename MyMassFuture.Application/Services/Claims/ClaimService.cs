@@ -105,7 +105,12 @@ public sealed partial class ClaimService : IClaimService
                 ErrorCodes.ClaimDraftExists, $"You have a claim in progress for {draft.Institution.ShortName}. Discard it to start this one.");
         }
 
-        var can = ClaimRules.Claimability(offer, offer.Term, active, _clock.UtcNow);
+        var settings = await _claims.GetSettingsAsync(cancellationToken);
+        // The withdrawn-claim lookup only runs when the setting can block.
+        var withdrew = !settings.AllowClaimAfterWithdrawal && existing is null
+            && await _claims.HasWithdrawnClaimAsync(studentId, offer.TermId, cancellationToken);
+        var claimAgainBlocked = ClaimRules.ClaimAgainBlocked(settings.AllowClaimAfterWithdrawal, existing is not null, withdrew);
+        var can = ClaimRules.Claimability(offer, offer.Term, active, _clock.UtcNow, claimAgainBlocked);
         if (!can.CanClaim)
         {
             var code = can.ReasonCode is null or ClaimRules.OfferAdditionalStep ? ErrorCodes.OfferNotClaimable : can.ReasonCode;
@@ -114,14 +119,6 @@ public sealed partial class ClaimService : IClaimService
 
         var student = await _claims.FindStudentAsync(studentId, cancellationToken);
         if (student is null) return ServiceResult<ClaimDto>.Forbidden();
-        var settings = await _claims.GetSettingsAsync(cancellationToken);
-
-        // A student with no claim in progress who withdrew this term can only start again when the program allows it.
-        // Changing the selection is the other way to move, and it has its own setting.
-        if (existing is null && !settings.AllowClaimAfterWithdrawal && await _claims.HasWithdrawnClaimAsync(studentId, offer.TermId, cancellationToken))
-        {
-            return ServiceResult<ClaimDto>.Invalid(ErrorCodes.ClaimAfterWithdrawalNotAllowed, "You withdrew your claim. Contact DHE to claim a spot at another college.");
-        }
 
         var form = await _forms.ResolveAsync(offer.InstitutionId, cancellationToken);
 
@@ -168,7 +165,7 @@ public sealed partial class ClaimService : IClaimService
         {
             if (request.Undecided)
             {
-                ClaimPrograms.Clear(claim);
+                foreach (var dropped in ClaimPrograms.Clear(claim)) _claims.RemoveProgramChoice(dropped);
                 return null;
             }
 
@@ -182,7 +179,7 @@ public sealed partial class ClaimService : IClaimService
 
             var programs = codes.Select(code => claim.Institution.Programs.FirstOrDefault(p => p.Code == code && p.IsActive && p.DirectAdmissionEligible)).ToList();
             if (programs.Any(p => p is null)) return Failure("programCode", "Choose from the programs shown.");
-            ClaimPrograms.Set(claim, programs.Select(p => p!).ToList());
+            foreach (var dropped in ClaimPrograms.Set(claim, programs.Select(p => p!).ToList())) _claims.RemoveProgramChoice(dropped);
             return null;
         }, cancellationToken);
 
@@ -368,7 +365,8 @@ public sealed partial class ClaimService : IClaimService
     // ---------- the DTO ----------
 
     internal sealed record ClaimContext(
-        Student Student, IReadOnlyList<AcknowledgmentTemplate> Acknowledgments, ConsentTemplate? Consent, GuardianAccess? Access, ConsentRequest? Request, bool HasCollegeQuestions)
+        Student Student, IReadOnlyList<AcknowledgmentTemplate> Acknowledgments, ConsentTemplate? Consent, GuardianAccess? Access, ConsentRequest? Request, bool HasCollegeQuestions,
+        ProgramSetting Settings)
     {
         public Guardian? Guardian => Access?.Guardian;
     }
@@ -380,7 +378,8 @@ public sealed partial class ClaimService : IClaimService
         var consent = await _claims.GetPublishedConsentAsync(ConsentCodes.ShareWithInstitution, cancellationToken);
         var access = claim.RequiresGuardianConsent ? await _claims.GetUsableGuardianAccessAsync(studentId, cancellationToken) : null;
         var request = claim.RequiresGuardianConsent ? await _claims.GetLatestConsentRequestAsync(claim.Id, cancellationToken) : null;
-        return new ClaimContext(student, acknowledgments, consent, access, request, await _collegeForm.HasQuestionsAsync(claim, cancellationToken));
+        return new ClaimContext(
+            student, acknowledgments, consent, access, request, await _collegeForm.HasQuestionsAsync(claim, cancellationToken), await _claims.GetSettingsAsync(cancellationToken));
     }
 
     private async Task<ClaimDto> ToDtoAsync(Claim claim, Guid studentId, CancellationToken cancellationToken) =>
@@ -422,7 +421,23 @@ public sealed partial class ClaimService : IClaimService
             acknowledgments, consents, claim.TypedName,
             claim.RequiresGuardianConsent, guardian,
             ctx.HasCollegeQuestions, institution.ShortName,
-            ClaimPrograms.Chosen(claim).Select(p => p.Code).ToList(), institution.AllowMultiplePrograms);
+            ClaimPrograms.Chosen(claim).Select(p => p.Code).ToList(), institution.AllowMultiplePrograms,
+            ChangeOptions(claim, ctx.Settings));
+    }
+
+    /// <summary>
+    /// What the student can do with a submitted claim right now, so the portal shows only the actions that will work (the withdraw
+    /// and change calls check the same rules again). Null for a draft or a withdrawn claim.
+    /// </summary>
+    private ClaimChangeOptionsDto? ChangeOptions(Claim claim, ProgramSetting settings)
+    {
+        if (!ClaimTracker.IsActive(claim)) return null;
+        var deadline = ClaimWithdrawal.DeadlineOf(claim.Term);
+        var open = _clock.UtcNow <= deadline;
+        var canWithdraw = open && settings.AllowWithdrawal;
+        var canChange = open && settings.AllowChangeSelection;
+        var reason = !open ? ErrorCodes.ClaimChangeDeadlinePassed : canWithdraw || canChange ? null : ErrorCodes.ClaimChangeNotAllowed;
+        return new ClaimChangeOptionsDto(canWithdraw, canChange, settings.AllowClaimAfterWithdrawal, deadline, reason);
     }
 
     private static ClaimGuardianConsentDto GuardianStatus(Claim claim, ClaimContext ctx)

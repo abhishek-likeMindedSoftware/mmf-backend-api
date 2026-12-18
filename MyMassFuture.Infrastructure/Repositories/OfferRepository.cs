@@ -49,6 +49,19 @@ public sealed class OfferRepository : IOfferRepository
         _db.Claims.AsNoTracking().Include(c => c.Institution)
             .FirstOrDefaultAsync(c => c.StudentId == studentId && ActiveStatuses.Contains(c.Status), cancellationToken);
 
+    public async Task<(bool AllowClaimAfterWithdrawal, bool HasOpenClaim, bool HasWithdrawnClaim)> GetClaimAgainFactsAsync(
+        Guid studentId, Guid termId, CancellationToken cancellationToken)
+    {
+        var allowed = await _db.ProgramSettings.AsNoTracking().OrderBy(s => s.CreatedAt)
+            .Select(s => (bool?)s.AllowClaimAfterWithdrawal).FirstOrDefaultAsync(cancellationToken) ?? true;
+        if (allowed) return (true, false, false);
+
+        var statuses = await _db.Claims.AsNoTracking()
+            .Where(c => c.StudentId == studentId && c.TermId == termId)
+            .Select(c => c.Status).Distinct().ToListAsync(cancellationToken);
+        return (false, statuses.Any(s => s != ClaimStatus.Withdrawn), statuses.Contains(ClaimStatus.Withdrawn));
+    }
+
     public Task<Student?> GetStudentAsync(Guid studentId, CancellationToken cancellationToken) =>
         _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.Id == studentId, cancellationToken);
 

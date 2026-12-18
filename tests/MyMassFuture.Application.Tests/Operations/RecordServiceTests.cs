@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Services.Records;
@@ -8,6 +9,7 @@ using MyMassFuture.Application.Tests.Fakes;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Repositories;
 using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs.Claims;
 using MyMassFuture.Shared.DTOs.Grid;
 using MyMassFuture.Shared.DTOs.Records;
 using MyMassFuture.Shared.Enums;
@@ -70,7 +72,10 @@ public sealed class RecordServiceTests : IDisposable
             Messages = new MessageService(records, new WorkItemFactory(new WorkItemRepository(context), clock), unit, user, clock);
             Notifications = new NotificationService(records, unit, user, clock);
             Profile = new ProfileService(records, new AccountRepository(context), new WorkItemFactory(new WorkItemRepository(context), clock), unit, user, clock);
+            Form = new ProfileFormService(new ProfileRepository(context), new ReferenceRepository(context), records, unit, user, clock);
         }
+
+        public ProfileFormService Form { get; }
 
         public TaskService Tasks { get; }
         public DocumentService Documents { get; }
@@ -628,5 +633,32 @@ public sealed class RecordServiceTests : IDisposable
         // A student cannot use the staff side.
         var student = FakeCurrentUser.Student(maya);
         (await AsStaff(student, c => Docs(c, student).GetPageAsync(new GridQuery(), default))).ErrorCode.Should().Be(ErrorCodes.Forbidden);
+    }
+
+    [Fact]
+    public async Task One_profile_card_saves_on_its_own_and_checks_only_its_own_questions()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        static ClaimFormValuesRequest Card(string sectionKey, Dictionary<string, JsonElement> values) => new() { SectionKey = sectionKey, Values = values };
+
+        var unknown = await As(maya, r => r.Form.SaveAsync(Card("no_such_card", []), default));
+        unknown.ErrorCode.Should().Be(ErrorCodes.ValidationFailed);
+        unknown.Errors.Should().ContainKey("sectionKey");
+
+        // "Will you be the first in your family" is required in the About you card.
+        var missing = await As(maya, r => r.Form.SaveAsync(Card("about_you", []), default));
+        missing.ErrorCode.Should().Be(ErrorCodes.ValidationFailed);
+        missing.Errors.Should().ContainKey("first_generation");
+
+        var values = new Dictionary<string, JsonElement>
+        {
+            ["first_generation"] = JsonSerializer.SerializeToElement(false),
+            ["has_siblings_in_college"] = JsonSerializer.SerializeToElement(false),
+        };
+        var saved = await As(maya, r => r.Form.SaveAsync(Card("about_you", values), default));
+        saved.Success.Should().BeTrue(saved.Message);
+        (await _host.Query(db => db.ProfileAnswers.Where(a => a.StudentId == maya && a.Question.QuestionKey == "first_generation").Select(a => a.ValueBool).SingleAsync()))
+            .Should().BeFalse();
     }
 }

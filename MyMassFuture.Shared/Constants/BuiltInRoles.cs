@@ -25,7 +25,7 @@ public static class BuiltInRoles
     private static readonly string[] Operators =
     [
         .. StaffReaders,
-        P.WorkQueueView, P.StudentsEditContact, P.StudentsUnlock, P.StudentsLink, P.StudentsImpersonate, P.OfferFilesManage,
+        P.WorkQueueView, P.StudentsEditContact, P.StudentsEditRecord, P.StudentsUnlock, P.StudentsLink, P.StudentsImpersonate, P.OfferFilesManage,
         P.DeliveriesResend, P.DocumentRequestsManage, P.DemoOutbox,
     ];
 

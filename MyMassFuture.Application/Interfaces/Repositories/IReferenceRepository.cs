@@ -27,6 +27,9 @@ public interface IReferenceRepository
 
     Task<Guid?> FindInstitutionIdAsync(string code, CancellationToken cancellationToken);
 
+    /// <summary>The id and name of the active high school with this DESE code; null when there is none.</summary>
+    Task<HighSchoolRef?> FindActiveHighSchoolAsync(string deseOrgCode, CancellationToken cancellationToken);
+
     /// <summary>Up to <paramref name="max"/> active students whose name contains, or whose SASID ends with, the query.</summary>
     Task<IReadOnlyList<StudentRef>> SearchStudentsAsync(string query, int max, CancellationToken cancellationToken);
 }

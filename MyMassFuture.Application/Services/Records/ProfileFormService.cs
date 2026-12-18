@@ -62,15 +62,32 @@ public sealed class ProfileFormService : IProfileFormService
         if (source.Failure is not null) return ServiceResult<ClaimFormEvaluationDto>.NotFound(source.Failure, source.Code!);
 
         var (model, evaluation) = Evaluate(source, request);
-        if (evaluation.Errors.Count > 0)
+
+        // One card of the form saves on its own: only its section and sub-sections are checked and written.
+        HashSet<string>? only = null;
+        if (!string.IsNullOrWhiteSpace(request.SectionKey))
         {
-            var errors = evaluation.Errors.ToDictionary(e => e.QuestionKey, e => e.Codes.ToArray(), StringComparer.Ordinal);
+            var card = model.Sections.FirstOrDefault(s => s.Section.SectionKey == request.SectionKey);
+            if (card is null)
+            {
+                return ServiceResult<ClaimFormEvaluationDto>.ValidationFailed(
+                    new Dictionary<string, string[]> { ["sectionKey"] = ["This section is not on your profile form."] });
+            }
+
+            only = ClaimCollegeFormService.Flatten(card).Select(s => s.Section.SectionKey).ToHashSet(StringComparer.Ordinal);
+        }
+
+        var failing = evaluation.Errors.Where(e => only is null || only.Contains(e.SectionKey)).ToList();
+        if (failing.Count > 0)
+        {
+            var errors = failing.GroupBy(e => e.QuestionKey, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.SelectMany(e => e.Codes).Distinct().ToArray(), StringComparer.Ordinal);
             return ServiceResult<ClaimFormEvaluationDto>.ValidationFailed(errors, "Check the answers marked below.");
         }
 
         var now = _clock.UtcNow;
         var stored = source.Student!.Answers;
-        var questions = model.Sections.SelectMany(ClaimCollegeFormService.Flatten).Where(s => !s.Section.IsRepeatable)
+        var questions = model.Sections.SelectMany(ClaimCollegeFormService.Flatten)
+            .Where(s => !s.Section.IsRepeatable && (only is null || only.Contains(s.Section.SectionKey)))
             .SelectMany(s => s.Questions.Select(q => (Section: s, Question: q)))
             // A question tied to a field of the school record changes through the contact, address or correction routes, never here.
             .Where(q => ClaimCollegeFormService.IsInput(q.Question) && q.Question.Source.BoundFieldPolicy is null).ToList();
@@ -102,10 +119,15 @@ public sealed class ProfileFormService : IProfileFormService
             _records.AddProfileSubmission(submission);
         }
 
+        // The form is complete once nothing anywhere fails; a card saved while another still needs answers leaves it in progress.
+        var complete = evaluation.Errors.Count == 0;
         submission.TemplateVersion = source.Template.Version;
-        submission.Status = ProfileSubmissionStatus.Completed;
-        submission.CompletionPercent = 100;
-        submission.CompletedAt = now;
+        submission.Status = complete ? ProfileSubmissionStatus.Completed : ProfileSubmissionStatus.InProgress;
+        if (complete)
+        {
+            submission.CompletionPercent = 100;
+            submission.CompletedAt = now;
+        }
         _records.AddEvent(new ClaimEvent { StudentId = studentId, EventType = ClaimEventType.ProfileUpdated, Summary = "You updated your profile answers.", ActorType = ActorType.Student, OccurredAt = now });
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return ServiceResult<ClaimFormEvaluationDto>.Ok(evaluation);

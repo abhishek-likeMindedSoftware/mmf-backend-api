@@ -2,6 +2,7 @@ using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.DTOs.Public;
+using MyMassFuture.Shared.DTOs.Students;
 
 namespace MyMassFuture.Application.Services.Public;
 
@@ -11,7 +12,8 @@ public sealed class PublicService : IPublicService
     private const string English = "en";
     private const string LandingFaqKey = "landing_faq";
 
-    private static readonly string[] Languages = ["en", "es"];
+    /// <summary>The five portal languages. A language with no Published version of a block falls back to English.</summary>
+    private static readonly IReadOnlyList<string> Languages = StudentManageLimits.Languages;
 
     private readonly IPublicRepository _repository;
 

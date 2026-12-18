@@ -47,4 +47,10 @@ public interface IStudent360Service
     /// recalculates the profile completeness (03-business-rules.md section 2).
     /// </summary>
     Task<ServiceResult<StudentProfileTabDto>> UpdateContactAsync(Guid studentId, UpdateStudentContactRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Edit record: replaces the names, date of birth, high school, graduation year, middle school and home address (not the
+    /// SASID). Staff who change records only (Read-only gets 403); audited with a reason. A different high school must be active.
+    /// </summary>
+    Task<ServiceResult<StudentProfileTabDto>> UpdateRecordAsync(Guid studentId, UpdateStudentRecordRequest request, CancellationToken cancellationToken);
 }

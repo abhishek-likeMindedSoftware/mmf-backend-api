@@ -25,7 +25,8 @@ public sealed record ClaimEventDto(Guid Id, ClaimEventType EventType, string Sum
 public sealed record HomeDto(
     string DisplayName, TermDto Term, int DaysLeft, int OfferCount, int CollegeCount, LowestNetCostDto? LowestNetCost,
     NextStep NextStep, ClaimSummaryDto? Claim, TrackerDto? Tracker, IReadOnlyList<TaskDto> Tasks,
-    IReadOnlyList<ClaimEventDto> RecentActivity, bool ShowOnboardingReminder);
+    IReadOnlyList<ClaimEventDto> RecentActivity, bool ShowOnboardingReminder,
+    bool ClaimWindowOpen = true, bool CanClaimAgain = true);
 
 public sealed record WelcomeDto(ContentBlockDto Intro, int OfferCount, int CollegeCount, int DaysLeft);
 
