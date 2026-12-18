@@ -92,6 +92,7 @@ public static class DependencyInjection
         services.AddScoped<IReferenceDataService, Services.Reference.ReferenceDataService>();
         services.AddScoped<IInstitutionDetailService, Services.Reference.InstitutionDetailService>();
         services.AddScoped<IProgramSettingsService, Services.Reference.ProgramSettingsService>();
+        services.AddScoped<IDeadlineReminderService, Services.Reference.DeadlineReminderService>();
 
         // Document templates (DOCX letters rendered with DevExpress behind IDocumentRenderer).
         services.AddScoped<IDocumentTemplateService, Services.DocumentTemplates.DocumentTemplateService>();

@@ -252,6 +252,8 @@ public sealed class Student360Service : IStudent360Service
         Form = form,
         StaffEditableFields = StaffEditableFields,
         Contact = new StudentContactDto(student.PreferredName, student.Email, student.MobilePhone, student.SmsOptIn, student.PreferredLanguage),
+        Dese = new StudentDeseFactsDto(
+            student.AddressLine1, student.AddressLine2, student.City, student.State, student.PostalCode, student.MiddleSchoolName),
     };
 
     private static ConsoleGuardianAccessDto Relabel(ConsoleGuardianAccessDto row, string label) => new()

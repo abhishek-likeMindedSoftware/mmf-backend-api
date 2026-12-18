@@ -12,6 +12,10 @@ namespace MyMassFuture.Shared.DTOs.Students;
 /// <summary>The contact fields staff may change through Edit contact, as they are now.</summary>
 public sealed record StudentContactDto(string? PreferredName, string? Email, string? MobilePhone, bool SmsOptIn, string PreferredLanguage);
 
+/// <summary>The DESE home address and middle school, read-only. The identity questions are answered from these.</summary>
+public sealed record StudentDeseFactsDto(
+    string AddressLine1, string? AddressLine2, string City, string State, string PostalCode, string? MiddleSchoolName);
+
 /// <summary><c>GET /api/console/students/{id}/profile</c> and the result of <c>PUT .../contact</c>.</summary>
 public sealed class StudentProfileTabDto
 {
@@ -25,6 +29,9 @@ public sealed class StudentProfileTabDto
     public IReadOnlyList<string> StaffEditableFields { get; init; } = [];
 
     public StudentContactDto Contact { get; init; } = new(null, null, null, false, string.Empty);
+
+    /// <summary>The home address and middle school from DESE (staff only; the portal never shows the middle school).</summary>
+    public StudentDeseFactsDto Dese { get; init; } = new(string.Empty, null, string.Empty, string.Empty, string.Empty, null);
 }
 
 /// <summary>A claim row: the Student 360 Claims tab and, later, the console Claims grid.</summary>

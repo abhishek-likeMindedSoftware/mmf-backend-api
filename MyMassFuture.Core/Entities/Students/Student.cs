@@ -30,7 +30,7 @@ public class Student : BaseEntity
 
     public int GraduationYear { get; set; }
 
-    /// <summary>Identity questions only; never displayed.</summary>
+    /// <summary>Identity questions only; never shown in the portal, shown to DHE staff on Student 360.</summary>
     public string? MiddleSchoolName { get; set; }
 
     public string AddressLine1 { get; set; } = string.Empty;

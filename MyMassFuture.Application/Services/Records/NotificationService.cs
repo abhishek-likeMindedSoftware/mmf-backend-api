@@ -1,6 +1,7 @@
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Services.Claims;
+using MyMassFuture.Application.Services.Reference;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
@@ -14,8 +15,6 @@ namespace MyMassFuture.Application.Services.Records;
 public sealed class NotificationService : INotificationService
 {
     public const int PageSize = 20;
-    private static readonly int[] ReminderDays = [30, 14, 3, 0];
-
     private static readonly ClaimEventType[] OfferEvents = [ClaimEventType.OfferViewed, ClaimEventType.OfferSaved];
     private static readonly ClaimEventType[] ProfileEvents = [ClaimEventType.ProfileUpdated, ClaimEventType.DocumentUploaded];
 
@@ -86,14 +85,15 @@ public sealed class NotificationService : INotificationService
         var created = false;
         foreach (var type in Enum.GetValues<NotificationType>().Where(t => stored.All(p => p.Type != t)))
         {
-            var preference = new NotificationPreference { StudentId = studentId, Type = type, InApp = true };
+            // Deadline reminders by email are on until the student turns them off: they are how a student hears about the claim deadline.
+            var preference = new NotificationPreference { StudentId = studentId, Type = type, InApp = true, Email = type == NotificationType.Deadline };
             _records.AddNotificationPreference(preference);
             stored.Add(preference);
             created = true;
         }
 
         if (created && !_currentUser.IsPreview) await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return ServiceResult<NotificationPreferencesDto>.Ok(ToDto(stored, student));
+        return ServiceResult<NotificationPreferencesDto>.Ok(ToDto(stored, student, await ReminderDaysAsync(cancellationToken)));
     }
 
     public async Task<ServiceResult<NotificationPreferencesDto>> SavePreferencesAsync(NotificationPreferencesDto request, CancellationToken cancellationToken)
@@ -135,7 +135,7 @@ public sealed class NotificationService : INotificationService
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return ServiceResult<NotificationPreferencesDto>.Ok(ToDto(stored, student));
+        return ServiceResult<NotificationPreferencesDto>.Ok(ToDto(stored, student, await ReminderDaysAsync(cancellationToken)));
     }
 
     public async Task<ServiceResult<ActivityDto>> ActivityAsync(string? filter, int page, CancellationToken cancellationToken)
@@ -159,8 +159,12 @@ public sealed class NotificationService : INotificationService
         });
     }
 
-    private static NotificationPreferencesDto ToDto(IEnumerable<NotificationPreference> stored, Student student) => new(
+    /// <summary>The reminder days DHE set in Program Settings.</summary>
+    private async Task<int[]> ReminderDaysAsync(CancellationToken cancellationToken) =>
+        [.. ReminderSchedule.Parse(await _records.GetReminderDaysAsync(cancellationToken))];
+
+    private static NotificationPreferencesDto ToDto(IEnumerable<NotificationPreference> stored, Student student, int[] reminderDays) => new(
         stored.OrderBy(p => p.Type)
             .Select(p => new NotificationPreferenceItemDto(p.Type, p.Type == NotificationType.Deadline || p.InApp, p.Email, p.Sms, p.Type == NotificationType.Deadline)).ToList(),
-        ReminderDays, !string.IsNullOrWhiteSpace(student.MobilePhone) && student.SmsOptIn);
+        reminderDays, !string.IsNullOrWhiteSpace(student.MobilePhone) && student.SmsOptIn);
 }

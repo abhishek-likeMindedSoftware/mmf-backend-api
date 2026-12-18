@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Services.Students;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
@@ -58,6 +59,32 @@ public sealed class StudentRecordServiceTests : IDisposable
         var found = await _host.Linking(lin, s => s.FindRecordAsync(new FindRecordRequest("Lin", "Chen", new DateOnly(2009, 2, 20), lin.Email!), default));
         found.Data!.Result.Should().Be(FindRecordResponse.Matched);
         (await _host.Linking(lin, s => s.GetQuestionsAsync(default))).Success.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Linking_tab_shows_the_right_answer_to_every_active_identity_question()
+    {
+        await _host.SeedAsync();
+        var luis = await _host.LuisAsync();
+        var maya = await _host.StudentIdAsync("1012345678");
+        var jordan = await _host.StudentIdAsync("1023456789");
+        var record = await _host.Query(db => db.Students.Where(s => s.Id == maya)
+            .Select(s => new { HighSchool = s.HighSchool.Name, s.MiddleSchoolName, s.City, s.GraduationYear })
+            .SingleAsync());
+        var activeCount = await _host.Query(db => db.IdentityQuestions.CountAsync(q => q.IsActive));
+
+        var answers = (await _host.Records(luis, s => s.GetLinkingAsync(maya, default))).Data!.IdentityAnswers;
+        var jordanAnswers = (await _host.Records(luis, s => s.GetLinkingAsync(jordan, default))).Data!.IdentityAnswers;
+
+        answers.Should().HaveCount(activeCount);
+        record.MiddleSchoolName.Should().NotBeNullOrWhiteSpace();
+        answers.Should().Contain(a => a.Code == IdentityQuestionCodes.MiddleSchool && a.Answer == record.MiddleSchoolName && a.IsSchoolHistory);
+        answers.Should().Contain(a => a.Code == IdentityQuestionCodes.Street && a.Answer == "Example St");
+        answers.Should().Contain(a => a.Code == IdentityQuestionCodes.HighSchool && a.Answer == record.HighSchool);
+        answers.Should().Contain(a => a.Code == IdentityQuestionCodes.City && a.Answer == record.City);
+        answers.Should().Contain(a => a.Code == IdentityQuestionCodes.GraduationYear
+                                      && a.Answer == record.GraduationYear.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        jordanAnswers.Should().Contain(a => a.Code == IdentityQuestionCodes.MiddleSchool && a.Answer == null);
     }
 
     [Fact]

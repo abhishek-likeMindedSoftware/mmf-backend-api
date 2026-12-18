@@ -67,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<IPublicRepository, PublicRepository>();
         services.AddScoped<IOfferRepository, OfferRepository>();
         services.AddScoped<IClaimRepository, ClaimRepository>();
+        services.AddScoped<IReminderRepository, ReminderRepository>();
         services.AddScoped<IGuardianRepository, GuardianRepository>();
         services.AddScoped<IRecordsRepository, RecordsRepository>();
         services.AddScoped<IMergeSourceRepository, MergeSourceRepository>();

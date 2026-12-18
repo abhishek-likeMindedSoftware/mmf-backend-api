@@ -36,7 +36,7 @@ public sealed class ProgramSettingsServiceTests : IDisposable
         settings.AllowedUploadTypes.Should().Equal("pdf", "jpg", "jpeg", "png");
         settings.SupportPhone.Should().Be("(617) 555-0100");
         settings.SupportEmail.Should().Be("directadmissions@example.org");
-        settings.AssumptionFields.Should().HaveCount(13).And.Contain(new[] { "maxActiveClaims", "supportEmail", "identityQuestionsPerSet" });
+        settings.AssumptionFields.Should().HaveCount(16).And.Contain(new[] { "maxActiveClaims", "supportEmail", "identityQuestionsPerSet" });
         settings.UpdatedBy.Should().Be("System");
         settings.UpdatedAt.Should().NotBeNull();
 
@@ -56,6 +56,9 @@ public sealed class ProgramSettingsServiceTests : IDisposable
         values.AllowedUploadTypes = ["PNG", ".pdf", " heic "];
         values.InviteExpiryDays = 21;
         values.AllowChangeSelection = false;
+        values.AllowWithdrawal = false;
+        values.AllowClaimAfterWithdrawal = false;
+        values.RemindersEnabled = false;
         values.SupportPhone = "  617-555-0199 ";
         values.SupportEmail = " help@example.org ";
         values.AssumptionFields = ["inviteExpiryDays", "maxActiveClaims"];
@@ -67,6 +70,9 @@ public sealed class ProgramSettingsServiceTests : IDisposable
         saved.Data.AllowedUploadTypes.Should().Equal("pdf", "png", "heic");
         saved.Data.InviteExpiryDays.Should().Be(21);
         saved.Data.AllowChangeSelection.Should().BeFalse();
+        saved.Data.AllowWithdrawal.Should().BeFalse();
+        saved.Data.AllowClaimAfterWithdrawal.Should().BeFalse();
+        saved.Data.RemindersEnabled.Should().BeFalse();
         saved.Data.SupportPhone.Should().Be("617-555-0199");
         saved.Data.SupportEmail.Should().Be("help@example.org");
         saved.Data.AssumptionFields.Should().Equal("maxActiveClaims", "inviteExpiryDays");

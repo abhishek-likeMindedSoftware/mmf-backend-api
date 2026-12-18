@@ -10,6 +10,15 @@ public class ProgramSettingsValues
 
     public bool AllowChangeSelection { get; set; }
 
+    /// <summary>Students can withdraw a submitted claim themselves, until the change-selection deadline.</summary>
+    public bool AllowWithdrawal { get; set; }
+
+    /// <summary>A student who withdrew can claim a spot at another college.</summary>
+    public bool AllowClaimAfterWithdrawal { get; set; }
+
+    /// <summary>Deadline reminders on or off.</summary>
+    public bool RemindersEnabled { get; set; }
+
     public bool GuardianConsentRequiredUnder18 { get; set; }
 
     /// <summary>Days before a deadline when reminders go out, for example 30, 14, 3, 0. Saved largest first.</summary>

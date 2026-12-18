@@ -120,6 +120,8 @@ public sealed partial class ClaimService
         if (ReasonProblem(request.ReasonCode) is { } problem) return problem;
         var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
         if (claim is null) return ClaimNotFound<ClaimDto>();
+        var settings = await _claims.GetSettingsAsync(cancellationToken);
+        if (!settings.AllowWithdrawal) return ServiceResult<ClaimDto>.Invalid(ErrorCodes.ClaimWithdrawNotAllowed, "Withdrawing a claim is not available right now. Contact DHE for help.");
         if (EnsureWithdrawable(claim) is { } refused) return refused;
 
         var now = _clock.UtcNow;

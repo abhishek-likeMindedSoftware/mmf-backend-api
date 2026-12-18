@@ -2,6 +2,7 @@ using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Models.Students;
+using MyMassFuture.Application.Services.Linking;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
@@ -76,7 +77,23 @@ public sealed class StudentRecordService : IStudentRecordService
 
         var attempts = await _linking.GetStudentAttemptsAsync(studentId, AttemptsMax, cancellationToken);
         var failedSets = await CurrentFailedSetsAsync(studentId, cancellationToken);
-        return ServiceResult<StudentLinkingTabDto>.Ok(new StudentLinkingTabDto(view.LinkStatus, view.LinkedAccountEmail, failedSets, attempts));
+        var answers = await IdentityAnswersAsync(studentId, cancellationToken);
+        return ServiceResult<StudentLinkingTabDto>.Ok(new StudentLinkingTabDto(view.LinkStatus, view.LinkedAccountEmail, failedSets, attempts, answers));
+    }
+
+    /// <summary>Every active identity question with the answer the portal accepts, worked out by the same builder the portal uses.</summary>
+    private async Task<IReadOnlyList<IdentityAnswerKeyDto>> IdentityAnswersAsync(Guid studentId, CancellationToken cancellationToken)
+    {
+        var facts = await _linking.GetIdentityFactsAsync(studentId, cancellationToken);
+        if (facts is null)
+        {
+            return [];
+        }
+
+        var questions = await _linking.GetActiveQuestionsAsync(cancellationToken);
+        return questions
+            .Select(q => new IdentityAnswerKeyDto(q.Code, q.Prompt, q.IsSchoolHistory, IdentityQuestionBuilder.RightAnswer(q.SourceField, facts)))
+            .ToList();
     }
 
     public async Task<ServiceResult<Student360Dto>> UnlockAsync(Guid studentId, ReasonRequest request, CancellationToken cancellationToken)

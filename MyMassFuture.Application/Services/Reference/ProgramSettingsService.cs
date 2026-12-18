@@ -34,7 +34,8 @@ public sealed partial class ProgramSettingsService : IProgramSettingsService
     /// </summary>
     private static readonly string[] SettingNames =
     [
-        nameof(ProgramSetting.MaxActiveClaims), nameof(ProgramSetting.AllowChangeSelection), nameof(ProgramSetting.ReminderDaysBeforeDeadline),
+        nameof(ProgramSetting.MaxActiveClaims), nameof(ProgramSetting.AllowChangeSelection), nameof(ProgramSetting.AllowWithdrawal),
+        nameof(ProgramSetting.AllowClaimAfterWithdrawal), nameof(ProgramSetting.RemindersEnabled), nameof(ProgramSetting.ReminderDaysBeforeDeadline),
         nameof(ProgramSetting.FindRecordMaxAttempts), nameof(ProgramSetting.IdentityQuestionsPerSet), nameof(ProgramSetting.IdentityMaxFailedSets),
         nameof(ProgramSetting.GuardianConsentRequiredUnder18), nameof(ProgramSetting.InviteExpiryDays), nameof(ProgramSetting.DeliveryMaxAttempts),
         nameof(ProgramSetting.UploadMaxMegabytes), nameof(ProgramSetting.AllowedUploadTypes), nameof(ProgramSetting.SupportPhone),
@@ -160,6 +161,9 @@ public sealed partial class ProgramSettingsService : IProgramSettingsService
     {
         MaxActiveClaims = s.MaxActiveClaims,
         AllowChangeSelection = s.AllowChangeSelection,
+        AllowWithdrawal = s.AllowWithdrawal,
+        AllowClaimAfterWithdrawal = s.AllowClaimAfterWithdrawal,
+        RemindersEnabled = s.RemindersEnabled,
         GuardianConsentRequiredUnder18 = s.GuardianConsentRequiredUnder18,
         ReminderDaysBeforeDeadline = Split(s.ReminderDaysBeforeDeadline)
             .Select(d => int.TryParse(d, NumberStyles.None, CultureInfo.InvariantCulture, out var day) ? day : -1)
@@ -184,6 +188,9 @@ public sealed partial class ProgramSettingsService : IProgramSettingsService
     {
         entity.MaxActiveClaims = clean.MaxActiveClaims;
         entity.AllowChangeSelection = clean.AllowChangeSelection;
+        entity.AllowWithdrawal = clean.AllowWithdrawal;
+        entity.AllowClaimAfterWithdrawal = clean.AllowClaimAfterWithdrawal;
+        entity.RemindersEnabled = clean.RemindersEnabled;
         entity.GuardianConsentRequiredUnder18 = clean.GuardianConsentRequiredUnder18;
         entity.ReminderDaysBeforeDeadline = string.Join(ListSeparator, clean.ReminderDaysBeforeDeadline);
         entity.FindRecordMaxAttempts = clean.FindRecordMaxAttempts;
@@ -293,6 +300,9 @@ public sealed partial class ProgramSettingsService : IProgramSettingsService
         {
             MaxActiveClaims = values.MaxActiveClaims,
             AllowChangeSelection = values.AllowChangeSelection,
+            AllowWithdrawal = values.AllowWithdrawal,
+            AllowClaimAfterWithdrawal = values.AllowClaimAfterWithdrawal,
+            RemindersEnabled = values.RemindersEnabled,
             GuardianConsentRequiredUnder18 = values.GuardianConsentRequiredUnder18,
             ReminderDaysBeforeDeadline = days,
             FindRecordMaxAttempts = values.FindRecordMaxAttempts,

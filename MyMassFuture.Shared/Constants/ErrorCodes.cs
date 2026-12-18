@@ -24,6 +24,9 @@ public static class ErrorCodes
     public const string ClaimNotWithdrawable = "CLAIM_NOT_WITHDRAWABLE";
     public const string ClaimChangeDeadlinePassed = "CLAIM_CHANGE_DEADLINE_PASSED";
     public const string ClaimChangeNotAllowed = "CLAIM_CHANGE_NOT_ALLOWED";
+    public const string ClaimWithdrawNotAllowed = "CLAIM_WITHDRAW_NOT_ALLOWED";
+    public const string ClaimAfterWithdrawalNotAllowed = "CLAIM_AFTER_WITHDRAWAL_NOT_ALLOWED";
+    public const string RemindersDisabled = "REMINDERS_DISABLED";
     public const string ClaimHousingNotAvailable = "CLAIM_HOUSING_NOT_AVAILABLE";
     public const string ClaimOneProgramOnly = "CLAIM_ONE_PROGRAM_ONLY";
     public const string ClaimNotAcknowledgeable = "CLAIM_NOT_ACKNOWLEDGEABLE";

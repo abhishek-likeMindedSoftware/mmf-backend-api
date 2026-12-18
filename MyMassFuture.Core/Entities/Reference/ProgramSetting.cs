@@ -5,6 +5,16 @@ public class ProgramSetting : BaseEntity
 {
     public int MaxActiveClaims { get; set; } = 1;
     public bool AllowChangeSelection { get; set; } = true;
+
+    /// <summary>Students can withdraw a submitted claim themselves, until the change-selection deadline.</summary>
+    public bool AllowWithdrawal { get; set; } = true;
+
+    /// <summary>A student who withdrew (and did not change selection) can start a claim at another college.</summary>
+    public bool AllowClaimAfterWithdrawal { get; set; } = true;
+
+    /// <summary>Turns the deadline reminders (in the portal and by email) on or off.</summary>
+    public bool RemindersEnabled { get; set; } = true;
+
     public bool GuardianConsentRequiredUnder18 { get; set; } = true;
 
     /// <summary>Comma-separated days, e.g. <c>30,14,3,0</c>.</summary>

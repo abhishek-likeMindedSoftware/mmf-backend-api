@@ -87,7 +87,14 @@ public sealed record StudentLinkingTabDto(
     LinkStatus LinkStatus,
     string? LinkedAccountEmail,
     int FailedSetCount,
-    IReadOnlyList<LinkAttemptDto> Attempts);
+    IReadOnlyList<LinkAttemptDto> Attempts,
+    IReadOnlyList<IdentityAnswerKeyDto> IdentityAnswers);
+
+/// <summary>
+/// One active identity question with the right answer worked out from the record, as the student must pick it (DHE staff only,
+/// so they can help a student on the phone). <c>Answer</c> is null when the record has no value: the portal skips that question.
+/// </summary>
+public sealed record IdentityAnswerKeyDto(string Code, string Prompt, bool IsSchoolHistory, string? Answer);
 
 /// <summary>Links a record to the account of one of its sign-in attempts, with the reason the audit log keeps.</summary>
 public sealed record LinkStudentRequest(Guid LinkAttemptId, string Reason);

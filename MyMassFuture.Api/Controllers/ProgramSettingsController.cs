@@ -13,10 +13,12 @@ namespace MyMassFuture.Api.Controllers;
 public sealed class ProgramSettingsController : ApiControllerBase
 {
     private readonly IProgramSettingsService _settings;
+    private readonly IDeadlineReminderService _reminders;
 
-    public ProgramSettingsController(IProgramSettingsService settings)
+    public ProgramSettingsController(IProgramSettingsService settings, IDeadlineReminderService reminders)
     {
         _settings = settings;
+        _reminders = reminders;
     }
 
     [HttpGet]
@@ -28,4 +30,16 @@ public sealed class ProgramSettingsController : ApiControllerBase
     [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
     public async Task<ActionResult<ApiResponse<ProgramSettingsDto>>> Update([FromBody] UpdateSettingsRequest request, CancellationToken cancellationToken) =>
         FromResult(await _settings.UpdateAsync(request, cancellationToken));
+
+    /// <summary>Where the deadline reminders stand today: the schedule, the deadline and who is waiting for a reminder.</summary>
+    [HttpGet("reminders")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<ReminderStatusDto>>> ReminderStatus(CancellationToken cancellationToken) =>
+        FromResult(await _reminders.GetStatusAsync(cancellationToken));
+
+    /// <summary>Sends today's deadline reminder to the students who have not claimed and do not have it yet.</summary>
+    [HttpPost("reminders/send")]
+    [Authorize(Policy = PolicyConstants.ProgramAdministrator)]
+    public async Task<ActionResult<ApiResponse<ReminderRunDto>>> SendReminders(CancellationToken cancellationToken) =>
+        FromResult(await _reminders.SendDueAsync(cancellationToken));
 }

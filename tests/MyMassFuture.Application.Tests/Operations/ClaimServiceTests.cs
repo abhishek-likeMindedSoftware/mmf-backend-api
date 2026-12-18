@@ -640,6 +640,44 @@ public sealed class ClaimServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task With_withdrawal_turned_off_a_student_cannot_withdraw_and_the_claim_stays()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        var claim = await SubmittedClaimAsync(maya, slugs[0]);
+        await _host.Query(async db =>
+        {
+            (await db.ProgramSettings.SingleAsync()).AllowWithdrawal = false;
+            return await db.SaveChangesAsync();
+        });
+
+        var refused = await As(maya, s => s.WithdrawAsync(claim.ClaimNumber, new WithdrawRequest("CHANGED_MIND"), default));
+
+        refused.ErrorCode.Should().Be(ErrorCodes.ClaimWithdrawNotAllowed);
+        (await _host.Query(db => db.Claims.Where(c => c.ClaimNumber == claim.ClaimNumber).Select(c => c.Status).SingleAsync())).Should().Be(ClaimStatus.Submitted);
+    }
+
+    [Fact]
+    public async Task With_claiming_again_turned_off_a_student_who_withdrew_cannot_start_a_new_claim()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        var claim = await SubmittedClaimAsync(maya, slugs[0]);
+        await _host.Query(async db =>
+        {
+            (await db.ProgramSettings.SingleAsync()).AllowClaimAfterWithdrawal = false;
+            return await db.SaveChangesAsync();
+        });
+        (await As(maya, s => s.WithdrawAsync(claim.ClaimNumber, new WithdrawRequest("CHANGED_MIND"), default))).Success.Should().BeTrue();
+
+        var refused = await As(maya, s => s.StartAsync(new StartClaimRequest(slugs[1]), default));
+
+        refused.ErrorCode.Should().Be(ErrorCodes.ClaimAfterWithdrawalNotAllowed);
+    }
+
+    [Fact]
     public async Task A_claim_cannot_be_withdrawn_after_the_change_selection_deadline_or_while_it_is_a_draft()
     {
         await _host.SeedAsync();

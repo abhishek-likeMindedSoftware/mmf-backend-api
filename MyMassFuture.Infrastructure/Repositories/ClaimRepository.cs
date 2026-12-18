@@ -64,6 +64,9 @@ public sealed class ClaimRepository : IClaimRepository
     public async Task<ProgramSetting> GetSettingsAsync(CancellationToken cancellationToken) =>
         await _db.ProgramSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken) ?? new ProgramSetting();
 
+    public Task<bool> HasWithdrawnClaimAsync(Guid studentId, Guid termId, CancellationToken cancellationToken) =>
+        _db.Claims.AsNoTracking().AnyAsync(c => c.StudentId == studentId && c.TermId == termId && c.Status == ClaimStatus.Withdrawn, cancellationToken);
+
     public async Task<IReadOnlyList<AcknowledgmentTemplate>> GetPublishedAcknowledgmentsAsync(CancellationToken cancellationToken) =>
         await _db.AcknowledgmentTemplates.AsNoTracking().Where(t => t.Status == PublishStatus.Published).OrderBy(t => t.SortOrder).ToListAsync(cancellationToken);
 

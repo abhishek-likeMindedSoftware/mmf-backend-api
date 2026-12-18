@@ -241,6 +241,9 @@ public sealed class RecordsRepository : IRecordsRepository
 
     public void AddNotificationPreference(NotificationPreference preference) => _db.NotificationPreferences.Add(preference);
 
+    public Task<string?> GetReminderDaysAsync(CancellationToken cancellationToken) =>
+        _db.ProgramSettings.AsNoTracking().OrderBy(s => s.CreatedAt).Select(s => (string?)s.ReminderDaysBeforeDeadline).FirstOrDefaultAsync(cancellationToken);
+
     // ---------- activity ----------
 
     public async Task<(List<ClaimEvent> Items, int Total)> GetEventsAsync(

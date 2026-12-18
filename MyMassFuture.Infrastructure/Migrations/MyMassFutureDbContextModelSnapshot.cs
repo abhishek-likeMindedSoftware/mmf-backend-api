@@ -4168,6 +4168,12 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<bool>("AllowChangeSelection")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("AllowClaimAfterWithdrawal")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AllowWithdrawal")
+                        .HasColumnType("bit");
+
                     b.Property<string>("AllowedUploadTypes")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -4218,6 +4224,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<bool>("RemindersEnabled")
+                        .HasColumnType("bit");
 
                     b.Property<string>("SupportEmail")
                         .IsRequired()
@@ -4635,9 +4644,6 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("datetime2");
-
-                    b.Property<int>("FailedAttempts")
-                        .HasColumnType("int");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");

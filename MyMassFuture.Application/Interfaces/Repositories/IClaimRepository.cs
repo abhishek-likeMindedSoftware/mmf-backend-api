@@ -28,6 +28,9 @@ public interface IClaimRepository
 
     Task<ProgramSetting> GetSettingsAsync(CancellationToken cancellationToken);
 
+    /// <summary>True when the student has a Withdrawn claim in the term.</summary>
+    Task<bool> HasWithdrawnClaimAsync(Guid studentId, Guid termId, CancellationToken cancellationToken);
+
     /// <summary>The Published version of every acknowledgment, in order.</summary>
     Task<IReadOnlyList<AcknowledgmentTemplate>> GetPublishedAcknowledgmentsAsync(CancellationToken cancellationToken);
 

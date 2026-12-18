@@ -115,6 +115,14 @@ public sealed partial class ClaimService : IClaimService
         var student = await _claims.FindStudentAsync(studentId, cancellationToken);
         if (student is null) return ServiceResult<ClaimDto>.Forbidden();
         var settings = await _claims.GetSettingsAsync(cancellationToken);
+
+        // A student with no claim in progress who withdrew this term can only start again when the program allows it.
+        // Changing the selection is the other way to move, and it has its own setting.
+        if (existing is null && !settings.AllowClaimAfterWithdrawal && await _claims.HasWithdrawnClaimAsync(studentId, offer.TermId, cancellationToken))
+        {
+            return ServiceResult<ClaimDto>.Invalid(ErrorCodes.ClaimAfterWithdrawalNotAllowed, "You withdrew your claim. Contact DHE to claim a spot at another college.");
+        }
+
         var form = await _forms.ResolveAsync(offer.InstitutionId, cancellationToken);
 
         Claim? created = null;

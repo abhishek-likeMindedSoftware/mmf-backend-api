@@ -39,6 +39,8 @@ public sealed class Student360ServiceTests : IDisposable
         tab.Form!.ReadOnly.Should().BeTrue();
         tab.Form.Sections.Should().NotBeEmpty();
         tab.Contact.PreferredName.Should().Be("Maya");
+        tab.Dese.AddressLine1.Should().Be("12 Example St");
+        tab.Dese.MiddleSchoolName.Should().NotBeNullOrWhiteSpace();
         tab.StaffEditableFields.Should().BeEquivalentTo(Student360Service.StaffEditableFields);
     }
 

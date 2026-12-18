@@ -109,6 +109,9 @@ public interface IRecordsRepository
     Task<List<NotificationPreference>> GetNotificationPreferencesAsync(Guid studentId, CancellationToken cancellationToken);
     void AddNotificationPreference(NotificationPreference preference);
 
+    /// <summary>The reminder days from Program Settings, as the comma-separated list saved there (<c>30,14,3,0</c>); empty before the first save.</summary>
+    Task<string?> GetReminderDaysAsync(CancellationToken cancellationToken);
+
     // ---------- activity ----------
 
     /// <summary>A page of the student's events, newest first; <paramref name="types"/> null means every type.</summary>
