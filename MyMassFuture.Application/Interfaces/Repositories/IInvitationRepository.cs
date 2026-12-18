@@ -7,6 +7,7 @@ public interface IInvitationRepository
 {
     Task<List<Student>> FindStudentsAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken cancellationToken);
 
+    /// <summary>Tracked, with the linked account (<see cref="Student.User"/>), so a name change can reach it.</summary>
     Task<List<Student>> FindStudentsBySasidAsync(IReadOnlyCollection<string> sasids, CancellationToken cancellationToken);
 
     /// <summary>Which student holds each of these email addresses.</summary>

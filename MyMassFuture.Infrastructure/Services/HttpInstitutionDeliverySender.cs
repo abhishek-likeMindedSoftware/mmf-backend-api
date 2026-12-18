@@ -15,7 +15,8 @@ namespace MyMassFuture.Infrastructure.Services;
 /// <summary>
 /// Sends an enrollment intent record to a college (03-business-rules.md section 6): an HTTPS POST of the payload JSON for
 /// RestApi channels, with an idempotency key so a college can ignore a repeat. Sftp and Crm channels are not built yet,
-/// so their attempts fail with a clear message. In Development and Demo every REST delivery goes to the API's
+/// so their attempts fail with a clear message. Portal channels never get here: the dispatcher completes them without a
+/// transfer. In Development and Demo every REST delivery goes to the API's
 /// FakeInstitutionEndpoint when <see cref="DeliverySettings.FakeEndpointBaseUrl"/> is set. The channel secret is sent as a
 /// header and never logged.
 /// </summary>

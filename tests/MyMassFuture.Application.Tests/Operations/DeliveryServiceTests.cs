@@ -30,25 +30,25 @@ public sealed class DeliveryServiceTests : IDisposable
             .Select(d => d.Id)
             .FirstAsync());
 
+    /// <summary>A Salem State record on REST that failed every allowed attempt, with its work item (the portal the seed uses cannot fail).</summary>
+    private async Task<Guid> FailedAsync() => await _host.RestDeliveryAsync(DeliverySeed.SalemStateCode, await MaxAttemptsAsync());
+
+    private Task<int> MaxAttemptsAsync() => _host.Query(db => db.ProgramSettings.Select(s => s.DeliveryMaxAttempts).SingleAsync());
+
     [Fact]
-    public async Task The_seed_adds_a_channel_per_college_and_the_demo_claims_and_deliveries()
+    public async Task The_seed_puts_every_college_on_the_portal_and_every_submitted_claim_reaches_it()
     {
         await _host.SeedAsync(demoDeliveries: true);
 
         var participating = await _host.Query(db => db.Institutions.CountAsync(i => i.IsParticipating));
         (await _host.Query(db => db.InstitutionChannels.CountAsync(c => c.IsActive))).Should().Be(participating);
-        (await _host.Query(db => db.InstitutionChannels.Where(c => c.Institution.Code == DeliverySeed.SftpCode).Select(c => c.ChannelType).SingleAsync()))
-            .Should().Be(ChannelType.Sftp);
-        (await _host.Query(db => db.InstitutionChannels.Where(c => c.Institution.Code == DeliverySeed.CrmCode).Select(c => c.ChannelType).SingleAsync()))
-            .Should().Be(ChannelType.Crm);
+        (await _host.Query(db => db.InstitutionChannels.CountAsync(c => c.IsActive && c.ChannelType == ChannelType.Portal && c.EndpointUrl == null && c.SecretName == null)))
+            .Should().Be(participating);
 
-        var failed = await _host.Query(db => db.Deliveries.Where(d => d.Status == DeliveryStatus.Failed).Select(d => new { d.Id, d.AttemptCount, Code = d.Institution.Code }).ToListAsync());
-        failed.Should().HaveCount(4);
-        failed.Select(f => f.Code).Should().BeEquivalentTo([DeliverySeed.SalemStateCode, DeliverySeed.SalemStateCode, DeliverySeed.SftpCode, DeliverySeed.CrmCode]);
-        failed.Should().OnlyContain(f => f.AttemptCount == 5);
-        var failedIds = failed.Select(f => (Guid?)f.Id).ToList();
-        (await _host.Query(db => db.WorkQueueItems.CountAsync(w => w.Type == WorkItemType.DeliveryFailure && w.Priority == Priority.High && failedIds.Contains(w.RelatedEntityId))))
-            .Should().Be(4);
+        (await _host.Query(db => db.Deliveries.CountAsync(d => d.Status == DeliveryStatus.Queued || d.Status == DeliveryStatus.Failed))).Should().Be(0);
+        (await _host.Query(db => db.Claims.CountAsync(c => c.Status == ClaimStatus.Submitted))).Should().Be(0);
+        (await _host.Query(db => db.DeliveryAttempts.CountAsync(a => !a.Succeeded || a.HttpStatus != null || a.AttemptNumber != 1))).Should().Be(0);
+        (await _host.Query(db => db.WorkQueueItems.CountAsync(w => w.Type == WorkItemType.DeliveryFailure))).Should().Be(0);
 
         var acknowledgedAtSalem = await _host.Query(db => db.Deliveries.CountAsync(d => d.Institution.Code == DeliverySeed.SalemStateCode && d.Status == DeliveryStatus.Acknowledged));
         acknowledgedAtSalem.Should().Be(DeliverySeed.SalemStateAcknowledged);
@@ -78,9 +78,9 @@ public sealed class DeliveryServiceTests : IDisposable
     {
         await _host.SeedAsync(demoDeliveries: true);
         var dana = await _host.InstitutionUserAsync();
+        var failed = await FailedAsync();
         var delivered = await DeliveryIdAsync(DeliverySeed.SalemStateCode, DeliveryStatus.Delivered);
         var already = await DeliveryIdAsync(DeliverySeed.SalemStateCode, DeliveryStatus.Acknowledged);
-        var failed = await DeliveryIdAsync(DeliverySeed.SalemStateCode, DeliveryStatus.Failed);
         var elsewhere = await DeliveryIdAsync("UMA", DeliveryStatus.Delivered);
         var claim = await _host.Query(db => db.Deliveries.Where(d => d.Id == delivered).Select(d => new { d.Claim.ClaimNumber, d.Claim.StudentId }).SingleAsync());
 
@@ -119,7 +119,7 @@ public sealed class DeliveryServiceTests : IDisposable
     public async Task Resend_needs_a_staff_operator_a_reason_and_a_resendable_record()
     {
         await _host.SeedAsync(demoDeliveries: true);
-        var failed = await DeliveryIdAsync(DeliverySeed.SalemStateCode, DeliveryStatus.Failed);
+        var failed = await FailedAsync();
         var acknowledged = await DeliveryIdAsync(DeliverySeed.SalemStateCode, DeliveryStatus.Acknowledged);
         var luis = await _host.LuisAsync();
 
@@ -141,7 +141,8 @@ public sealed class DeliveryServiceTests : IDisposable
     public async Task A_successful_resend_delivers_the_record_and_the_claim()
     {
         await _host.SeedAsync(demoDeliveries: true);
-        var failed = await DeliveryIdAsync(DeliverySeed.SalemStateCode, DeliveryStatus.Failed);
+        var failed = await FailedAsync();
+        var next = await MaxAttemptsAsync() + 1;
         var luis = await _host.LuisAsync();
 
         var result = await _host.Deliveries(luis, _sender, s => s.ResendAsync(failed, new ReasonRequest(GoodReason), default));
@@ -149,11 +150,11 @@ public sealed class DeliveryServiceTests : IDisposable
         result.Success.Should().BeTrue(result.Message);
         result.Message.Should().Be("The record was sent again.");
         result.Data!.Status.Should().Be(DeliveryStatus.Delivered);
-        result.Data.AttemptCount.Should().Be(6);
+        result.Data.AttemptCount.Should().Be(next);
         result.Data.Attempts[^1].Succeeded.Should().BeTrue();
         result.Data.Attempts[^1].TriggeredBy.Should().Be(luis.ActorId);
         result.Data.Attempts[^1].ResendReason.Should().Be(GoodReason);
-        _sender.Sent.Should().ContainSingle().Which.AttemptNumber.Should().Be(6);
+        _sender.Sent.Should().ContainSingle().Which.AttemptNumber.Should().Be(next);
         (await _host.Query(db => db.Deliveries.Where(d => d.Id == failed).Select(d => d.Claim.Status).SingleAsync())).Should().Be(ClaimStatus.Delivered);
         (await _host.Query(db => db.AuditLogs.CountAsync(a => a.EntityId == failed && a.Action == DeliveryDispatcher.ResentAction))).Should().Be(1);
     }
@@ -162,7 +163,7 @@ public sealed class DeliveryServiceTests : IDisposable
     public async Task A_failed_resend_stays_failed_and_does_not_open_a_second_work_item()
     {
         await _host.SeedAsync(demoDeliveries: true);
-        var failed = await DeliveryIdAsync(DeliverySeed.SalemStateCode, DeliveryStatus.Failed);
+        var failed = await FailedAsync();
         _sender.Fail = true;
 
         var result = await _host.Deliveries(await _host.ErinAsync(), _sender, s => s.ResendAsync(failed, new ReasonRequest(GoodReason), default));
@@ -179,8 +180,8 @@ public sealed class DeliveryServiceTests : IDisposable
     public async Task A_queued_record_that_fails_up_to_the_limit_opens_a_high_work_item()
     {
         await _host.SeedAsync(demoDeliveries: true);
-        var queued = await _host.Query(db => db.Deliveries.Where(d => d.Status == DeliveryStatus.Queued).Select(d => d.Id).FirstAsync());
-        var max = await _host.Query(db => db.ProgramSettings.Select(s => s.DeliveryMaxAttempts).SingleAsync());
+        var queued = await _host.RestDeliveryAsync(DeliverySeed.SalemStateCode);
+        var max = await MaxAttemptsAsync();
         var luis = await _host.LuisAsync();
         _sender.Fail = true;
 

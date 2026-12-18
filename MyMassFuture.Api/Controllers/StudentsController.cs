@@ -25,11 +25,13 @@ public sealed class StudentsController : ApiControllerBase
     private readonly IInvitationService _invitations;
     private readonly IStudentImportService _import;
     private readonly IStudentManageService _manage;
+    private readonly IImpersonationService _impersonation;
 
     public StudentsController(
         IStudentManageService manage, IStudentImportService import, IStudentGridService students, IStudentRecordService records, IStudent360Service tabs, ICorrectionService corrections, IStudentActionService actions,
-        IInvitationService invitations)
+        IInvitationService invitations, IImpersonationService impersonation)
     {
+        _impersonation = impersonation;
         _manage = manage;
         _import = import;
         _invitations = invitations;
@@ -213,4 +215,13 @@ public sealed class StudentsController : ApiControllerBase
     [Authorize(Policy = PolicyConstants.Staff)]
     public async Task<ActionResult<ApiResponse<PreviewTokenDto>>> PreviewToken(Guid id, CancellationToken cancellationToken) =>
         FromResult(await _actions.CreatePreviewTokenAsync(id, cancellationToken));
+
+    /// <summary>
+    /// "Impersonate": the portal address to open in a new tab, signed in as the student (audited). Program
+    /// Administrators and Operations Analysts; linked students only.
+    /// </summary>
+    [HttpPost("{id:guid}/impersonation")]
+    [Authorize(Policy = PolicyConstants.StaffOperator)]
+    public async Task<ActionResult<ApiResponse<ImpersonationStartDto>>> Impersonate(Guid id, CancellationToken cancellationToken) =>
+        FromResult(await _impersonation.StartAsync(id, cancellationToken));
 }

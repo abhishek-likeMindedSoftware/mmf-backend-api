@@ -3,6 +3,7 @@ using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Models.Deliveries;
 using MyMassFuture.Application.Models.Profiles;
+using MyMassFuture.Application.Services.Claims;
 using MyMassFuture.Application.Services.Profiles;
 using MyMassFuture.Application.Services.WorkItems;
 using MyMassFuture.Core.Entities;
@@ -26,6 +27,9 @@ public sealed class DeliveryDispatcher : IDeliveryDispatcher
 
     /// <summary>When the next attempt is due after each failure: 1, 5, 15, then 60 minutes (03-business-rules.md section 6).</summary>
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(60)];
+
+    /// <summary>A <see cref="ChannelType.Portal"/> send: nothing travels, the record is already in the college's console.</summary>
+    private static readonly DeliverySendResult InPortal = new(Succeeded: true, HttpStatus: null, Error: null, DurationMs: 0);
 
     private readonly IDeliveryRepository _deliveries;
     private readonly IClaimRepository _claims;
@@ -104,11 +108,13 @@ public sealed class DeliveryDispatcher : IDeliveryDispatcher
         var delivery = await _deliveries.FindAsync(deliveryId, cancellationToken)
             ?? throw new InvalidOperationException($"Delivery {deliveryId} must be saved before it is sent.");
         var attemptNumber = delivery.AttemptCount + 1;
-        var result = await _sender.SendAsync(
-            new DeliverySendRequest(
-                delivery.Id, attemptNumber, delivery.Institution.Code, delivery.Channel.ChannelType, delivery.Channel.EndpointUrl,
-                delivery.Channel.SecretName, delivery.PayloadVersion, delivery.PayloadJson),
-            cancellationToken);
+        var result = delivery.Channel.ChannelType == ChannelType.Portal
+            ? InPortal
+            : await _sender.SendAsync(
+                new DeliverySendRequest(
+                    delivery.Id, attemptNumber, delivery.Institution.Code, delivery.Channel.ChannelType, delivery.Channel.EndpointUrl,
+                    delivery.Channel.SecretName, delivery.PayloadVersion, delivery.PayloadJson),
+                cancellationToken);
 
         var maxAttempts = (await _claims.GetSettingsAsync(cancellationToken)).DeliveryMaxAttempts;
         var now = _clock.UtcNow;
@@ -217,6 +223,7 @@ public sealed class DeliveryDispatcher : IDeliveryDispatcher
             claim.Term.Code,
             claim.Institution.Code,
             claim.Program?.Code,
+            ClaimPrograms.Chosen(claim).Select(p => p.Code).ToList(),
             DeliveryPayload.Student(student, claim.ContactEmail, claim.ContactMobilePhone),
             claim.HousingInterest,
             claim.CommunicationLanguage,

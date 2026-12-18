@@ -92,28 +92,7 @@ public sealed class AuthTestHost : IDisposable
     }
 
     /// <summary>Makes the session's access token the caller of the next scope, as the JWT middleware would.</summary>
-    public void SignInAs<TUser>(AuthSession<TUser> session)
-    {
-        var jwt = new JsonWebTokenHandler().ReadJsonWebToken(session.AccessToken);
-        string? Claim(string type) => jwt.Claims.FirstOrDefault(c => c.Type == type)?.Value;
-        Guid? GuidClaim(string type) => Guid.TryParse(Claim(type), out var id) ? id : null;
-
-        var roles = jwt.Claims.Where(c => c.Type == MmfClaimTypes.Role).Select(c => c.Value).ToArray();
-        CurrentUser = new FakeCurrentUser
-        {
-            IsAuthenticated = true,
-            UserId = GuidClaim(MmfClaimTypes.Subject),
-            UserName = Claim(MmfClaimTypes.Name),
-            Email = Claim(MmfClaimTypes.Email),
-            Roles = roles,
-            App = Claim(MmfClaimTypes.App),
-            SessionId = GuidClaim(MmfClaimTypes.SessionId),
-            StudentId = GuidClaim(MmfClaimTypes.StudentId),
-            GuardianId = GuidClaim(MmfClaimTypes.GuardianId),
-            InstitutionId = GuidClaim(MmfClaimTypes.InstitutionId),
-            ActorType = roles.Contains(RoleConstants.Student) ? ActorType.Student : ActorType.Staff,
-        };
-    }
+    public void SignInAs<TUser>(AuthSession<TUser> session) => CurrentUser = FakeCurrentUser.FromAccessToken(session.AccessToken);
 
     public void Dispose() => Db.Dispose();
 

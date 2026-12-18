@@ -17,7 +17,7 @@ public sealed partial class ClaimService
     public async Task<ServiceResult<ClaimDto>> SubmitAsync(string claimNumber, CancellationToken cancellationToken)
     {
         if (StudentId() is not { } studentId) return ServiceResult<ClaimDto>.Forbidden();
-        if (ReadOnly() is { } blocked) return ServiceResult<ClaimDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        if (StudentOnly() is { } blocked) return ServiceResult<ClaimDto>.Forbidden(blocked.Message, blocked.ErrorCode);
         var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
         if (claim is null) return ClaimNotFound<ClaimDto>();
         if (claim.Status != ClaimStatus.Draft) return ServiceResult<ClaimDto>.Invalid(ErrorCodes.ClaimNotDraft, "This claim was already submitted.");
@@ -101,7 +101,7 @@ public sealed partial class ClaimService
         {
             $"Claim number: {claim.ClaimNumber}",
             $"College: {claim.Institution.Name}",
-            $"Program: {claim.Program?.Name ?? "Not sure yet"}",
+            $"Program: {ClaimPrograms.Names(claim) ?? "Not sure yet"}",
             $"Start term: {claim.Term.Name}",
             $"Student: {student.FirstName} {student.LastName}",
             $"Submitted: {claim.SubmittedAt?.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture) ?? "-"} (UTC)",
@@ -116,7 +116,7 @@ public sealed partial class ClaimService
     {
         ArgumentNullException.ThrowIfNull(request);
         if (StudentId() is not { } studentId) return ServiceResult<ClaimDto>.Forbidden();
-        if (ReadOnly() is { } blocked) return ServiceResult<ClaimDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        if (StudentOnly() is { } blocked) return ServiceResult<ClaimDto>.Forbidden(blocked.Message, blocked.ErrorCode);
         if (ReasonProblem(request.ReasonCode) is { } problem) return problem;
         var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
         if (claim is null) return ClaimNotFound<ClaimDto>();
@@ -135,7 +135,7 @@ public sealed partial class ClaimService
     {
         ArgumentNullException.ThrowIfNull(request);
         if (StudentId() is not { } studentId) return ServiceResult<ClaimDto>.Forbidden();
-        if (ReadOnly() is { } blocked) return ServiceResult<ClaimDto>.Forbidden(blocked.Message, blocked.ErrorCode);
+        if (StudentOnly() is { } blocked) return ServiceResult<ClaimDto>.Forbidden(blocked.Message, blocked.ErrorCode);
         if (ReasonProblem(request.ReasonCode) is { } problem) return problem;
         var claim = await _claims.FindAsync(studentId, claimNumber, cancellationToken);
         if (claim is null) return ClaimNotFound<ClaimDto>();

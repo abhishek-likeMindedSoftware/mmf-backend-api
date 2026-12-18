@@ -13,8 +13,12 @@ public sealed record MergeSource(
     string? Suffix,
     string? PreferredName,
     string Sasid,
+    MergeAddress Address,
     MergeOffer? Offer,
     MergeClaim? Claim);
+
+/// <summary>The student's mailing address from the record, for the address block at the top of a letter.</summary>
+public sealed record MergeAddress(string Line1, string? Line2, string City, string State, string PostalCode);
 
 /// <summary>The offer a preview uses: the offer of the latest claim, otherwise the student's first live offer by college name.</summary>
 public sealed record MergeOffer(

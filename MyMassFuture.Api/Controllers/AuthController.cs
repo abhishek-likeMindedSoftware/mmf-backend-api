@@ -23,10 +23,13 @@ public sealed class AuthController : AuthControllerBase
     private readonly IAuthService _authService;
     private readonly IAccountService _accountService;
     private readonly IInvitationService _invitations;
+    private readonly IImpersonationService _impersonation;
 
-    public AuthController(IAuthService authService, IAccountService accountService, IInvitationService invitations, IOptions<AuthSettings> authOptions)
+    public AuthController(
+        IAuthService authService, IAccountService accountService, IInvitationService invitations, IImpersonationService impersonation, IOptions<AuthSettings> authOptions)
         : base(authOptions)
     {
+        _impersonation = impersonation;
         _invitations = invitations;
         _authService = authService;
         _accountService = accountService;
@@ -53,7 +56,7 @@ public sealed class AuthController : AuthControllerBase
     public async Task<ActionResult<ApiResponse<InvitationPreviewDto>>> PreviewInvitation(InvitationTokenRequest request, CancellationToken cancellationToken) =>
         FromResult(await _invitations.PreviewAsync(request, cancellationToken));
 
-    /// <summary>Creates the student's account from a link invitation, links their record and signs them in.</summary>
+    /// <summary>Creates the student's account from a link invitation and signs them in. The record is not linked yet.</summary>
     [HttpPost("portal/invitations/accept")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
@@ -72,6 +75,16 @@ public sealed class AuthController : AuthControllerBase
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<ActionResult<ApiResponse<LoginResponse>>> PortalLogin(LoginRequest request, CancellationToken cancellationToken) =>
         PortalSession(await _authService.SignInPortalAsync(request, cancellationToken));
+
+    /// <summary>
+    /// Starts a staff impersonation session from the single-use code the console handed over (anonymous: the code is
+    /// the credential). Sets the <c>mmf_rt_portal</c> cookie; the session ends after <c>Jwt:ImpersonationMinutes</c>.
+    /// </summary>
+    [HttpPost("portal/impersonation")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
+    public async Task<ActionResult<ApiResponse<LoginResponse>>> RedeemImpersonation(ImpersonationRedeemRequest request, CancellationToken cancellationToken) =>
+        PortalSession(await _impersonation.RedeemAsync(request, cancellationToken));
 
     /// <summary>Staff or institution sign-in. Sets the <c>mmf_rt_console</c> cookie.</summary>
     [HttpPost("console/login")]

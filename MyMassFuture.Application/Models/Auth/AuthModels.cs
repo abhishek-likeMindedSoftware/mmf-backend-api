@@ -14,6 +14,15 @@ public sealed record TokenSubject(
 
 public sealed record IssuedAccessToken(string Token, DateTime ExpiresAt);
 
+/// <summary>
+/// The staff user of an impersonation session (MASTER_PLAN.md section 5.2): who they are, and when the session ends
+/// (UTC). Every token of the session expires by <see cref="EndsAt"/>.
+/// </summary>
+public sealed record Impersonator(Guid UserId, string UserName, string DisplayName, DateTime EndsAt);
+
+/// <summary>The staff user and end time of an impersonation session, for <c>MeDto.Impersonation</c>.</summary>
+public sealed record ImpersonationView(Guid ImpersonatorUserId, string ImpersonatorDisplayName, DateTime EndsAt);
+
 /// <summary>The refresh token value goes to the cookie; only <see cref="Hash"/> is stored.</summary>
 public sealed record IssuedRefreshToken(string Token, string Hash, DateTime ExpiresAt);
 

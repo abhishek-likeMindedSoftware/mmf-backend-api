@@ -90,6 +90,18 @@ public sealed class AccountRepository : IAccountRepository
         return await query.ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<RefreshToken>> FindActiveImpersonationTokensAsync(Guid impersonatorUserId, CancellationToken cancellationToken) =>
+        await _db.RefreshTokens.Where(t => t.ImpersonatorUserId == impersonatorUserId && t.RevokedAt == null).ToListAsync(cancellationToken);
+
+    // Every token of a session shares its end time (rotation keeps it), so any row of the session answers.
+    public Task<ImpersonationView?> GetImpersonationAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken) =>
+        _db.RefreshTokens
+            .AsNoTracking()
+            .Where(t => t.UserId == userId && t.SessionId == sessionId && t.ImpersonatorUserId != null)
+            .OrderByDescending(t => t.ExpiresAt)
+            .Select(t => new ImpersonationView(t.ImpersonatorUserId!.Value, t.ImpersonatorUser!.DisplayName, t.ExpiresAt))
+            .FirstOrDefaultAsync(cancellationToken);
+
     public Task<AuthToken?> FindAuthTokenAsync(string tokenHash, AuthTokenPurpose purpose, CancellationToken cancellationToken) =>
         _db.AuthTokens
             .Include(t => t.User).ThenInclude(u => u.UserRoles).ThenInclude(r => r.Role)

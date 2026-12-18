@@ -49,10 +49,18 @@ public sealed class CurrentUser : ICurrentUser
 
     public bool IsPreview => string.Equals(Claim(MmfClaimTypes.Scope), TokenScopes.Preview, StringComparison.Ordinal);
 
-    public ActorType ActorType => IsAuthenticated ? ActorIdentity.TypeFor(Roles, IsPreview) : ActorType.System;
+    // Both claims, so a token with only one of them is never taken for an impersonation.
+    public bool IsImpersonating =>
+        string.Equals(Claim(MmfClaimTypes.Scope), TokenScopes.Impersonation, StringComparison.Ordinal) && GuidClaim(MmfClaimTypes.ImpersonatorId) is not null;
 
-    // For a preview token the readable name is the staff user behind it (act), not the student being viewed.
-    public string ActorId => ActorIdentity.IdFor(ActorType, IsPreview ? Claim(MmfClaimTypes.Actor) : UserName, UserId, StudentId, GuardianId);
+    public Guid? ImpersonatorId => IsImpersonating ? GuidClaim(MmfClaimTypes.ImpersonatorId) : null;
+
+    public Guid? AuditUserId => ImpersonatorId ?? UserId;
+
+    public ActorType ActorType => IsAuthenticated ? ActorIdentity.TypeFor(Roles, IsPreview || IsImpersonating) : ActorType.System;
+
+    // For a preview or impersonation token the readable name is the staff user behind it (act), not the student.
+    public string ActorId => ActorIdentity.IdFor(ActorType, IsPreview || IsImpersonating ? Claim(MmfClaimTypes.Actor) : UserName, UserId, StudentId, GuardianId);
 
     public string? CorrelationId => _httpContextAccessor.HttpContext?.TraceIdentifier;
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Models.Merge;
+using MyMassFuture.Application.Services.Claims;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Application.Services.DocumentTemplates;
@@ -77,6 +78,10 @@ public static class DocumentMergeFields
         "Student Preferred Name", "The name the student asked us to use, or the first name.", "Alex",
         c => c.Source is { } s ? s.PreferredName ?? s.FirstName : null);
 
+    private static readonly DocumentMergeField MailingAddress = new(
+        "Mailing Address", "The student's mailing address from the record, one line each: street, then city, state and ZIP code.",
+        "12 Main Street\nSalem, MA 01970", c => c.Source is { } s ? AddressText(s.Address) : null);
+
     private static readonly DocumentMergeField SasidLast4 = new(
         "SASID Last 4", "The last 4 digits of the student's SASID.", "1234",
         c => c.Source is { Sasid.Length: >= 4 } s ? s.Sasid[^4..] : null);
@@ -111,6 +116,7 @@ public static class DocumentMergeFields
             [DocumentTemplateCodes.ClaimReceipt] =
             [
                 StudentFullName,
+                MailingAddress,
                 StudentPreferredName,
                 SasidLast4,
                 ClaimNumber,
@@ -122,14 +128,15 @@ public static class DocumentMergeFields
                 new("Submitted At ET", "When the claim was submitted, in Eastern Time.", "May 1, 2027 at 3:15 PM ET",
                     c => c.Source?.Claim?.SubmittedAt is { } at ? EasternText(at, c.Language) : null),
                 new("Acknowledgments", "Each acknowledgment the student accepted, with its version, one per line.", "I plan to enroll. (version 1)",
-                    c => c.Source?.Claim is { Acknowledgments.Count: > 0 } claim ? Lines(claim.Acknowledgments, c.Language) : null),
+                    c => c.Source is { Claim.Acknowledgments.Count: > 0 } s ? Lines(s, s.Claim!.Acknowledgments, c.Language) : null),
                 new("Consents", "Each consent given, with its version, one per line.", "Share my profile with the college. (version 1)",
-                    c => c.Source?.Claim is { Consents.Count: > 0 } claim ? Lines(claim.Consents, c.Language) : null),
+                    c => c.Source is { Claim.Consents.Count: > 0 } s ? Lines(s, s.Claim!.Consents, c.Language) : null),
                 PortalLink,
             ],
             [DocumentTemplateCodes.OfferLetter] =
             [
                 StudentFullName,
+                MailingAddress,
                 OfferInstitution,
                 OfferProgram,
                 OfferTerm,
@@ -155,6 +162,7 @@ public static class DocumentMergeFields
             [DocumentTemplateCodes.WithdrawalConfirmation] =
             [
                 StudentFullName,
+                MailingAddress,
                 ClaimNumber,
                 ClaimInstitution,
                 new("Withdrawn At ET", "When the claim was withdrawn, in Eastern Time.", "May 20, 2027 at 10:00 AM ET",
@@ -223,10 +231,25 @@ public static class DocumentMergeFields
     private static string FullName(MergeSource s) =>
         string.Join(' ', new[] { s.FirstName, s.MiddleName, s.LastName, s.Suffix }.Where(p => !string.IsNullOrWhiteSpace(p)));
 
-    private static string Lines(IEnumerable<MergeAcceptance> accepted, string? language)
+    /// <summary>
+    /// The address as it goes on an envelope: street lines, then "City, ST 01970". Blank parts are left out; null when the
+    /// record has no address at all, so the letter shows nothing rather than a stray comma.
+    /// </summary>
+    internal static string? AddressText(MergeAddress address)
+    {
+        var place = string.Join(' ', new[] { address.State, address.PostalCode }.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()));
+        var lastLine = string.IsNullOrWhiteSpace(address.City) ? place : string.IsNullOrEmpty(place) ? address.City.Trim() : $"{address.City.Trim()}, {place}";
+        var lines = new[] { address.Line1, address.Line2, lastLine }.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l!.Trim()).ToList();
+        return lines.Count == 0 ? null : string.Join('\n', lines);
+    }
+
+    /// <summary>The accepted wording with the claim's fields filled in, as the student read it.</summary>
+    private static string Lines(MergeSource source, IEnumerable<MergeAcceptance> accepted, string? language)
     {
         var version = LanguageOf(language).Version;
-        return string.Join('\n', accepted.Select(a => $"{a.Text} ({version} {a.Version})"));
+        var claim = source.Claim!;
+        var name = source.PreferredName ?? source.FirstName;
+        return string.Join('\n', accepted.Select(a => $"{AgreementText.Merge(a.Text, name, claim.Institution, claim.Term, claim.ClaimNumber)} ({version} {a.Version})"));
     }
 
     /// <summary>Aid amounts carry the same label as the offer's costs.</summary>

@@ -200,6 +200,10 @@ public sealed class AccountService : IAccountService
     public async Task<ServiceResult<object>> ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (_currentUser.IsImpersonating)
+        {
+            return ServiceResult<object>.Forbidden(ImpersonationRules.StudentOnlyMessage, ErrorCodes.ImpersonationNotAllowed);
+        }
 
         var user = _currentUser.UserId is { } userId ? await _accounts.FindUserByIdAsync(userId, cancellationToken) : null;
         if (user is null || !user.IsActive)

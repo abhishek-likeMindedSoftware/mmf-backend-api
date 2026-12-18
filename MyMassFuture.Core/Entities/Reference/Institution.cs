@@ -33,6 +33,12 @@ public class Institution : BaseEntity
     public decimal Longitude { get; set; }
     public bool HousingAvailable { get; set; }
 
+    /// <summary>
+    /// When true, a student claiming a spot here may choose more than one program (<see cref="Claim.ProgramChoices"/>).
+    /// False (the default) keeps the claim to one program.
+    /// </summary>
+    public bool AllowMultiplePrograms { get; set; }
+
     /// <summary>In Direct Admissions this year.</summary>
     public bool IsParticipating { get; set; }
 

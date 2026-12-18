@@ -24,7 +24,8 @@ public sealed record ClaimDto(
     bool ProfileConfirmed, ClaimContactDto Contact,
     IReadOnlyList<TemplateItemDto> Acknowledgments, IReadOnlyList<TemplateItemDto> Consents, string? TypedName,
     bool RequiresGuardianConsent, ClaimGuardianConsentDto GuardianConsent,
-    bool HasCollegeQuestions, string CollegeShortName);
+    bool HasCollegeQuestions, string CollegeShortName,
+    IReadOnlyList<string> ProgramCodes, bool AllowMultiplePrograms);
 
 /// <summary>One step in the wizard, in the order the student sees it. <c>Key</c> is stable: profile, program, housing, contact, college, agreements.</summary>
 public sealed record ClaimStepDto(int Step, string Key, string Title, bool Valid, string? Message);
@@ -37,7 +38,11 @@ public sealed record StartClaimRequest(string OfferSlug, bool DiscardDraft = fal
 
 public sealed record SaveStep1Request(bool ProfileConfirmed);
 
-public sealed record SaveStep2Request(string? ProgramCode, bool Undecided);
+/// <summary>
+/// Step 2. <c>ProgramCodes</c> lists every program chosen, in order, when the college allows more than one
+/// (<c>ClaimDto.AllowMultiplePrograms</c>); otherwise send one, in <c>ProgramCode</c> or as the only code in the list.
+/// </summary>
+public sealed record SaveStep2Request(string? ProgramCode, bool Undecided, IReadOnlyList<string>? ProgramCodes = null);
 
 public sealed record SaveStep3Request(HousingInterest HousingInterest, bool AccommodationFlag = false, bool LlcInterest = false);
 

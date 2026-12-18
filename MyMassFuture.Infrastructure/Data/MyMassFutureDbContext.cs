@@ -94,6 +94,7 @@ public class MyMassFutureDbContext : DbContext
     // 5. Claims
     public DbSet<Claim> Claims => Set<Claim>();
     public DbSet<ClaimAcknowledgment> ClaimAcknowledgments => Set<ClaimAcknowledgment>();
+    public DbSet<ClaimProgram> ClaimPrograms => Set<ClaimProgram>();
     public DbSet<ClaimConsent> ClaimConsents => Set<ClaimConsent>();
     public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<ClaimEvent> ClaimEvents => Set<ClaimEvent>();
@@ -322,7 +323,7 @@ public class MyMassFutureDbContext : DbContext
         }
 
         var now = _clock.UtcNow;
-        var userId = _auditContext.Actor is { } actor ? actor.UserId : _currentUser.UserId;
+        var userId = _auditContext.Actor is { } actor ? actor.UserId : _currentUser.AuditUserId;
         foreach (var entry in removed)
         {
             entry.State = EntityState.Unchanged;
@@ -423,7 +424,8 @@ public class MyMassFutureDbContext : DbContext
         OccurredAt = _clock.UtcNow,
         ActorType = _auditContext.Actor?.ActorType ?? _currentUser.ActorType,
         ActorId = _auditContext.Actor?.ActorId ?? _currentUser.ActorId,
-        ActorUserId = _auditContext.Actor is { } actor ? actor.UserId : _currentUser.UserId,
+        ActorUserId = _auditContext.Actor is { } actor ? actor.UserId : _currentUser.AuditUserId,
+        ImpersonatedUserId = _auditContext.Actor is { } acting ? acting.ImpersonatedUserId : _currentUser.IsImpersonating ? _currentUser.UserId : null,
         Action = action,
         EntityName = entityName,
         EntityId = entityId,
@@ -486,9 +488,10 @@ public class MyMassFutureDbContext : DbContext
         }
 
         var now = _clock.UtcNow;
-        // The real person: for a preview token this is the staff user (sub), not the student being viewed; on an
-        // anonymous endpoint it is the account the service acts for (IAuditContext.ActAs).
-        var userId = _auditContext.Actor is { } actor ? actor.UserId : _currentUser.UserId;
+        // The real person: for a preview token this is the staff user (sub), not the student being viewed; for an
+        // impersonation token the staff user (impersonator_id), not the student's account; on an anonymous endpoint it is
+        // the account the service acts for (IAuditContext.ActAs).
+        var userId = _auditContext.Actor is { } actor ? actor.UserId : _currentUser.AuditUserId;
 
         foreach (var entry in entries)
         {

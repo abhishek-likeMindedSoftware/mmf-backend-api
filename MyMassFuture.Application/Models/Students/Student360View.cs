@@ -30,6 +30,9 @@ public sealed class Student360View
     public DateTime? SubmittedClaimChangeDeadline { get; init; }
 }
 
+/// <summary>A student's newest link invitation; the service works out its status.</summary>
+public sealed record StudentInvitationView(string Email, DateTime SentAt, DateTime ExpiresAt, DateTime? AcceptedAt, DateTime? RevokedAt);
+
 /// <summary>The embedded student card of a work item, before the age is worked out.</summary>
 public sealed class StudentCardView
 {

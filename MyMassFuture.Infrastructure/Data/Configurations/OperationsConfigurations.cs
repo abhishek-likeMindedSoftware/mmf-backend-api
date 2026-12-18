@@ -113,6 +113,8 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.HasIndex(e => new { e.EntityName, e.EntityId, e.OccurredAt });
         builder.HasIndex(e => new { e.ActorUserId, e.OccurredAt });
         builder.HasIndex(e => e.OccurredAt);
+        // Everything staff did while impersonating a student.
+        builder.HasIndex(e => new { e.ImpersonatedUserId, e.OccurredAt }).HasFilter("[ImpersonatedUserId] IS NOT NULL");
     }
 }
 

@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Common;
+using MyMassFuture.Application.Models.Content;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Data;
 using MyMassFuture.Shared.Constants;
@@ -39,13 +41,37 @@ internal static class ContentSeed
         db.TaskTemplates.AddRange(TaskTemplates());
     }
 
-    /// <summary>Adds seeded email templates that a database seeded earlier does not have; true when something was added.</summary>
-    public static async Task<bool> AddMissingEmailTemplatesAsync(MyMassFutureDbContext db, DateTime publishedAt, CancellationToken cancellationToken)
+    /// <summary>
+    /// Adds the system content rows the database does not have yet (the caller saves) and returns how many of each kind. A row is
+    /// there when one with the same code (and language) exists in any version, deleted or not, so content DHE edited, retired or
+    /// deleted is never changed or brought back. The Retired first version of <c>claim_next_steps</c> is demo history and is not added.
+    /// </summary>
+    public static async Task<IReadOnlyList<SeededContent>> AddMissingAsync(MyMassFutureDbContext db, DateTime publishedAt, CancellationToken cancellationToken)
     {
-        var codes = await db.EmailTemplates.IgnoreQueryFilters().Select(e => e.Code).Distinct().ToListAsync(cancellationToken);
-        var missing = EmailTemplates().Where(e => !codes.Contains(e.Code)).Select(e => Published(e, publishedAt)).ToList();
-        db.EmailTemplates.AddRange(missing);
-        return missing.Count > 0;
+        var blocks = await AddMissingRowsAsync(
+            db.ContentBlocks, ContentBlocks().Select(b => Published(b, publishedAt)), b => new { b.Key, b.Language }, "Content blocks", cancellationToken);
+        var acknowledgments = await AddMissingRowsAsync(
+            db.AcknowledgmentTemplates, Acknowledgments().Select(a => Published(a, publishedAt)), a => a.Code, "Acknowledgments", cancellationToken);
+        var consents = await AddMissingRowsAsync(
+            db.ConsentTemplates, Consents().Select(c => Published(c, publishedAt)), c => c.Code, "Consents", cancellationToken);
+        var emails = await AddMissingRowsAsync(
+            db.EmailTemplates, EmailTemplates().Select(e => Published(e, publishedAt)), e => new { e.Code, e.Language }, "Email templates", cancellationToken);
+        var policies = await AddMissingRowsAsync(
+            db.FieldPolicies, FieldPolicies(), p => new { p.EntityName, p.FieldName }, "Field policies", cancellationToken);
+        var questions = await AddMissingRowsAsync(db.IdentityQuestions, IdentityQuestions(), q => q.Code, "Identity questions", cancellationToken);
+        var tasks = await AddMissingRowsAsync(db.TaskTemplates, TaskTemplates(), t => t.Code, "Task templates", cancellationToken);
+        return [blocks, acknowledgments, consents, emails, policies, questions, tasks];
+    }
+
+    private static async Task<SeededContent> AddMissingRowsAsync<TEntity, TKey>(
+        DbSet<TEntity> set, IEnumerable<TEntity> seeded, Expression<Func<TEntity, TKey>> key, string kind, CancellationToken cancellationToken)
+        where TEntity : class
+    {
+        var present = (await set.IgnoreQueryFilters().Select(key).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        var keyOf = key.Compile();
+        var missing = seeded.Where(e => !present.Contains(keyOf(e))).ToList();
+        set.AddRange(missing);
+        return new SeededContent(kind, missing.Count);
     }
 
     private static T Published<T>(T content, DateTime publishedAt)

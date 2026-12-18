@@ -318,6 +318,27 @@ public sealed class ReferenceDataServiceTests : IDisposable
         (await _host.Reference(erin, s => s.CreateAsync(Save(channel), default))).Success.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task A_portal_channel_needs_no_address_and_keeps_no_address_or_secret()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+        var bare = new ChannelDto { InstitutionCode = "SSU", ChannelType = ChannelType.Portal };
+        var typed = new ChannelDto
+        {
+            InstitutionCode = "SSU", ChannelType = ChannelType.Portal, EndpointUrl = "http://example.org/claims", SecretName = "ssu-api-key", IsActive = false,
+        };
+
+        var first = await _host.Reference(erin, s => s.CreateAsync(Save(bare), default));
+        var second = await _host.Reference(erin, s => s.CreateAsync(Save(typed), default));
+
+        first.Success.Should().BeTrue(first.Message);
+        first.Data!.EndpointUrl.Should().BeNull();
+        second.Success.Should().BeTrue(second.Message);
+        second.Data!.EndpointUrl.Should().BeNull();
+        second.Data.SecretName.Should().BeNull();
+    }
+
     private static SaveReferenceRequest<T> Save<T>(T item)
         where T : class =>
         new() { Item = item, Reason = Reason };

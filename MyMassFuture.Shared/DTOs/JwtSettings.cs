@@ -33,6 +33,14 @@ public sealed class JwtSettings
     [Range(1, 30)]
     public int PreviewTokenMinutes { get; set; } = 5;
 
+    /// <summary>How long a staff impersonation session lasts at most, from the moment the portal opens. Refresh never extends it.</summary>
+    [Range(5, 120)]
+    public int ImpersonationMinutes { get; set; } = 30;
+
+    /// <summary>How long the single-use code that carries an impersonation from the console to the portal works.</summary>
+    [Range(15, 300)]
+    public int ImpersonationHandoffSeconds { get; set; } = 60;
+
     /// <summary>A retired refresh token still works this long, for a second tab (the axcces-manager grace period).</summary>
     [Range(0, 300)]
     public int RefreshGraceSeconds { get; set; } = 60;

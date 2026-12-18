@@ -67,7 +67,8 @@ public sealed class OfferService : IOfferService
         var offer = await FindOfferAsync(studentId, slug, cancellationToken);
         if (offer is null) return OfferNotFound<OfferDetailDto>();
 
-        if (!_currentUser.IsPreview) await RecordViewAsync(studentId, offer, cancellationToken);
+        // A staff preview or impersonation is not the student looking: no "viewed" record or Activity line.
+        if (!_currentUser.IsPreview && !_currentUser.IsImpersonating) await RecordViewAsync(studentId, offer, cancellationToken);
         return ServiceResult<OfferDetailDto>.Ok(await DetailAsync(studentId, offer, cancellationToken));
     }
 

@@ -69,7 +69,7 @@ public sealed class RecordServiceTests : IDisposable
             Documents = new DocumentService(records, Tasks, Storage, unit, user, clock);
             Messages = new MessageService(records, new WorkItemFactory(new WorkItemRepository(context), clock), unit, user, clock);
             Notifications = new NotificationService(records, unit, user, clock);
-            Profile = new ProfileService(records, new WorkItemFactory(new WorkItemRepository(context), clock), unit, user, clock);
+            Profile = new ProfileService(records, new AccountRepository(context), new WorkItemFactory(new WorkItemRepository(context), clock), unit, user, clock);
         }
 
         public TaskService Tasks { get; }
@@ -351,6 +351,8 @@ public sealed class RecordServiceTests : IDisposable
         good.Success.Should().BeTrue(good.Message);
         var stored = await _host.Query(db => db.Students.SingleAsync(s => s.Id == maya));
         stored.PreferredName.Should().Be("May");
+        (await _host.Query(db => db.Students.Where(s => s.Id == maya).Select(s => s.User!.DisplayName).SingleAsync()))
+            .Should().Be($"May {stored.LastName}");
         stored.MobilePhone.Should().Be("+19785550199");
         stored.PreferredLanguage.Should().Be("es");
 

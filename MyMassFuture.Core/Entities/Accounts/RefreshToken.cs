@@ -28,4 +28,11 @@ public class RefreshToken : BaseEntity
     public string? ReplacedByTokenHash { get; set; }
 
     public string? CreatedByIpHash { get; set; }
+
+    /// <summary>
+    /// The staff user of an impersonation session; <see cref="UserId"/> is the student's account. Rotation keeps it and
+    /// keeps <see cref="ExpiresAt"/>, so the session ends at the time set when it started.
+    /// </summary>
+    public Guid? ImpersonatorUserId { get; set; }
+    public AppUser? ImpersonatorUser { get; set; }
 }

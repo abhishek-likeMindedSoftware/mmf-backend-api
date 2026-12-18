@@ -173,6 +173,7 @@ public sealed partial class StudentImportService : IStudentImportService
             }
 
             Apply(student, draft);
+            StudentAccountName.Apply(student, student.User);
         }
 
         if (created + updated > 0)

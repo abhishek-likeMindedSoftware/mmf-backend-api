@@ -118,6 +118,13 @@ public sealed class StudentRepository : IStudentRepository
             })
             .FirstOrDefaultAsync(cancellationToken);
 
+    public Task<StudentInvitationView?> GetLatestInvitationAsync(Guid studentId, CancellationToken cancellationToken) =>
+        _db.StudentInvitations.AsNoTracking()
+            .Where(i => i.StudentId == studentId)
+            .OrderByDescending(i => i.CreatedAt)
+            .Select(i => new StudentInvitationView(i.Email, i.CreatedAt, i.ExpiresAt, i.AcceptedAt, i.RevokedAt))
+            .FirstOrDefaultAsync(cancellationToken);
+
     public Task<StudentCardView?> GetCardAsync(Guid studentId, CancellationToken cancellationToken) =>
         _db.Students.AsNoTracking()
             .Where(s => s.Id == studentId)

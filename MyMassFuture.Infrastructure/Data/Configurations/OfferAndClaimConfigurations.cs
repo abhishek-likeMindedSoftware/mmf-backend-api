@@ -107,6 +107,18 @@ internal sealed class ClaimAcknowledgmentConfiguration : IEntityTypeConfiguratio
     }
 }
 
+internal sealed class ClaimProgramConfiguration : IEntityTypeConfiguration<ClaimProgram>
+{
+    public void Configure(EntityTypeBuilder<ClaimProgram> builder)
+    {
+        builder.HasOne(e => e.Claim).WithMany(c => c.ProgramChoices).HasForeignKey(e => e.ClaimId);
+        builder.HasOne(e => e.Program).WithMany().HasForeignKey(e => e.ProgramId);
+
+        // A program is chosen once per claim.
+        builder.HasIndex(e => new { e.ClaimId, e.ProgramId }).IsUnique();
+    }
+}
+
 internal sealed class ClaimConsentConfiguration : IEntityTypeConfiguration<ClaimConsent>
 {
     public void Configure(EntityTypeBuilder<ClaimConsent> builder)

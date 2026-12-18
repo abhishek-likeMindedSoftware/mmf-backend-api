@@ -96,6 +96,12 @@ public sealed class AuthService : IAuthService
             revoked += RevokeAll(await _accounts.FindActiveRefreshTokensAsync(userId, sessionId, cancellationToken));
         }
 
+        // Signing out of the console also ends the impersonation sessions the staff user started.
+        if (_currentUser.App == AppNames.Console)
+        {
+            revoked += RevokeAll(await _accounts.FindActiveImpersonationTokensAsync(userId, cancellationToken));
+        }
+
         if (revoked > 0)
         {
             _auditContext.AddAction(AuthAuditActions.SignedOut, nameof(AppUser), userId);
@@ -115,6 +121,14 @@ public sealed class AuthService : IAuthService
         var me = _currentUser.IsPreview
             ? _currentUser.StudentId is { } studentId ? await _sessions.GetPreviewMeAsync(userId, studentId, cancellationToken) : null
             : await _sessions.GetPortalMeAsync(userId, cancellationToken);
+
+        if (me is not null
+            && _currentUser.IsImpersonating
+            && _currentUser.SessionId is { } sessionId
+            && await _accounts.GetImpersonationAsync(userId, sessionId, cancellationToken) is { } impersonation)
+        {
+            me = me with { Impersonation = new MeImpersonationDto(impersonation.ImpersonatorDisplayName, impersonation.EndsAt) };
+        }
 
         return me is null ? ServiceResult<MeDto>.NotFound(AuthMessages.AccountNotFound) : ServiceResult<MeDto>.Ok(me);
     }
@@ -257,8 +271,23 @@ public sealed class AuthService : IAuthService
             return SessionEnded<TUser>();
         }
 
+        Impersonator? impersonator = null;
+        AccountScope? scope = null;
+        if (token.ImpersonatorUserId is { } staffUserId)
+        {
+            // The staff user and the student's account are checked again, and the session keeps its end time.
+            var staff = await _accounts.FindUserByIdAsync(staffUserId, cancellationToken);
+            scope = await _accounts.GetScopeAsync(user.Id, cancellationToken);
+            if (staff is null || !ImpersonationRules.CanImpersonate(staff, now) || !ImpersonationRules.CanBeImpersonated(user) || scope.StudentId is null)
+            {
+                return SessionEnded<TUser>();
+            }
+
+            impersonator = new Impersonator(staff.Id, staff.UserName, staff.DisplayName, token.ExpiresAt);
+        }
+
         // Roles and scope are read again, so a change (a new link, a removed role) shows in the new access token.
-        var tokens = await _sessions.IssueAsync(user, app, token.SessionId, knownScope: null, cancellationToken);
+        var tokens = await _sessions.IssueAsync(user, app, token.SessionId, scope, impersonator, cancellationToken);
         if (token.RevokedAt is null)
         {
             token.RevokedAt = now;

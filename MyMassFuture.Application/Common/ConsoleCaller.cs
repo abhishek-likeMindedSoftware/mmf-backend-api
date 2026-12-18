@@ -9,6 +9,9 @@ public static class ConsoleCaller
     /// <summary>A Program Administrator or Super Administrator.</summary>
     public static bool IsAdministrator(ICurrentUser user) => RoleConstants.AdministratorRoles.Any(user.IsInRole);
 
+    /// <summary>A Super Administrator.</summary>
+    public static bool IsSuperAdministrator(ICurrentUser user) => user.IsInRole(RoleConstants.SuperAdministrator);
+
     /// <summary>DHE staff who can change records: Super Administrator, Program Administrator or Operations Analyst.</summary>
     public static bool IsStaffOperator(ICurrentUser user) => RoleConstants.StaffOperatorRoles.Any(user.IsInRole);
 

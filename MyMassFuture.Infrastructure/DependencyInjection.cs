@@ -129,6 +129,9 @@ public static class DependencyInjection
         services.AddScoped<IOutboxRepository, OutboxRepository>();
         services.AddScoped<IDemoResetter, DemoResetter>();
 
+        // Seed missing system content (Super Administrators, every environment).
+        services.AddScoped<ISystemContentSeeder, SystemContentSeeder>();
+
         return services;
     }
 }

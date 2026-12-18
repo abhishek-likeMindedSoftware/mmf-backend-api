@@ -24,6 +24,8 @@ internal static class DocumentTemplateSeed
         new(DocumentTemplateCodes.ClaimReceipt, English, "Claim receipt",
         [
             "Claim receipt",
+            "[Student Full Name]",
+            "[Mailing Address]",
             "Dear [Student Preferred Name],",
             "We received your claim [Claim Number] for [Program] at [Institution] for [Term].",
             "Student: [Student Full Name], SASID ending in [SASID Last 4]",
@@ -39,6 +41,8 @@ internal static class DocumentTemplateSeed
         new(DocumentTemplateCodes.ClaimReceipt, Spanish, "Recibo de la solicitud",
         [
             "Recibo de la solicitud",
+            "[Student Full Name]",
+            "[Mailing Address]",
             "Hola, [Student Preferred Name]:",
             "Recibimos tu solicitud [Claim Number] para [Program] en [Institution] para [Term].",
             "Estudiante: [Student Full Name], SASID que termina en [SASID Last 4]",
@@ -54,6 +58,8 @@ internal static class DocumentTemplateSeed
         new(DocumentTemplateCodes.OfferLetter, English, "Offer letter",
         [
             "Your offer from [Institution]",
+            "[Student Full Name]",
+            "[Mailing Address]",
             "Dear [Student Full Name],",
             "[Institution] offers you a place in [Program] for [Term]. Offer type: [Offer Type].",
             "[Additional Step Note]",
@@ -76,6 +82,8 @@ internal static class DocumentTemplateSeed
         new(DocumentTemplateCodes.OfferLetter, Spanish, "Carta de oferta",
         [
             "Tu oferta de [Institution]",
+            "[Student Full Name]",
+            "[Mailing Address]",
             "Hola, [Student Full Name]:",
             "[Institution] te ofrece un lugar en [Program] para [Term]. Tipo de oferta: [Offer Type].",
             "[Additional Step Note]",
@@ -98,6 +106,8 @@ internal static class DocumentTemplateSeed
         new(DocumentTemplateCodes.WithdrawalConfirmation, English, "Withdrawal confirmation",
         [
             "Withdrawal confirmation",
+            "[Student Full Name]",
+            "[Mailing Address]",
             "Dear [Student Full Name],",
             "Your claim [Claim Number] at [Institution] was withdrawn on [Withdrawn At ET].",
             "Reason: [Reason]",
@@ -107,6 +117,8 @@ internal static class DocumentTemplateSeed
         new(DocumentTemplateCodes.WithdrawalConfirmation, Spanish, "Confirmación de retiro",
         [
             "Confirmación de retiro",
+            "[Student Full Name]",
+            "[Mailing Address]",
             "Hola, [Student Full Name]:",
             "Tu solicitud [Claim Number] en [Institution] se retiró el [Withdrawn At ET].",
             "Motivo: [Reason]",

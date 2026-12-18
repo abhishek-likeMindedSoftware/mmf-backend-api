@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Models.DocumentTemplates;
+using MyMassFuture.Application.Models.Merge;
 using MyMassFuture.Application.Services.DocumentTemplates;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
@@ -214,6 +215,33 @@ public sealed class DocumentTemplateServiceTests : IDisposable
         DocumentMergeFields.MoneyText(17200, isSampleFigure: false, "es").Should().Be("$17,200 (estimado)");
         DocumentMergeFields.MoneyText(17200, isSampleFigure: true, "es").Should().Be("$17,200 (cifra de ejemplo)");
         DocumentMergeFields.MoneyText(17200, isSampleFigure: true).Should().Be("$17,200 (sample figure)");
+    }
+
+    [Fact]
+    public void Mailing_address_is_written_as_on_an_envelope_and_skips_blank_parts()
+    {
+        DocumentMergeFields.AddressText(new MergeAddress("12 Main Street", "Apt 4", "Salem", "MA", "01970"))
+            .Should().Be("12 Main Street\nApt 4\nSalem, MA 01970");
+        DocumentMergeFields.AddressText(new MergeAddress("12 Main Street", " ", "Salem", "MA", "01970"))
+            .Should().Be("12 Main Street\nSalem, MA 01970");
+        DocumentMergeFields.AddressText(new MergeAddress("", null, "", "", "")).Should().BeNull();
+    }
+
+    [Fact]
+    public void Claim_receipt_letter_fills_the_address_and_the_merge_fields_inside_the_agreements()
+    {
+        var claim = new MergeClaim("DA-2027-000123", true, "Quinsigamond Community College", null, "Fall 2027", null, null, null, null,
+            [new MergeAcceptance("Claiming tells {{institution}} I plan to enroll for {{term}}.", 3)],
+            [new MergeAcceptance("As a parent or guardian of {{preferred_name}}, I agree.", 1)]);
+        var source = new MergeSource("Maya", null, "Santos", null, null, "1234567890",
+            new MergeAddress("12 Main Street", null, "Worcester", "MA", "01606"), null, claim);
+
+        var values = DocumentMergeFields.LetterValues(DocumentTemplateCodes.ClaimReceipt, new DocumentMergeContext(source, "https://portal.test"));
+
+        values["Mailing Address"].Should().Be("12 Main Street\nWorcester, MA 01606");
+        values["Acknowledgments"].Should().Be("Claiming tells Quinsigamond Community College I plan to enroll for Fall 2027. (version 3)");
+        values["Consents"].Should().Be("As a parent or guardian of Maya, I agree. (version 1)");
+        values.Values.Should().NotContain(v => v.Contains("{{", StringComparison.Ordinal));
     }
 
     [Fact]

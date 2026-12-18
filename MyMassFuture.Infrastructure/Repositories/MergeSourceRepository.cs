@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Repositories;
 using MyMassFuture.Application.Models.Merge;
+using MyMassFuture.Application.Services.Claims;
 using MyMassFuture.Infrastructure.Data;
 using MyMassFuture.Shared.Enums;
 
@@ -53,7 +54,11 @@ public sealed class MergeSourceRepository : IMergeSourceRepository
     {
         var student = await _db.Students.AsNoTracking()
             .Where(s => s.Id == studentId)
-            .Select(s => new { s.Id, s.FirstName, s.MiddleName, s.LastName, s.Suffix, s.PreferredName, s.Sasid })
+            .Select(s => new
+            {
+                s.Id, s.FirstName, s.MiddleName, s.LastName, s.Suffix, s.PreferredName, s.Sasid,
+                Address = new MergeAddress(s.AddressLine1, s.AddressLine2, s.City, s.State, s.PostalCode),
+            })
             .FirstOrDefaultAsync(cancellationToken);
         if (student is null)
         {
@@ -67,6 +72,7 @@ public sealed class MergeSourceRepository : IMergeSourceRepository
             .Select(c => new
             {
                 c.OfferId,
+                Programs = c.ProgramChoices.OrderBy(p => p.SortOrder).Select(p => p.Program.Name).ToList(),
                 Merge = new MergeClaim(
                     c.ClaimNumber,
                     // Every status but Withdrawn is an active claim (ActiveClaims in the Application layer).
@@ -130,7 +136,9 @@ public sealed class MergeSourceRepository : IMergeSourceRepository
             return null;
         }
 
+        // Every program chosen, in order; claims saved before choices were kept name the one program on the claim.
+        var merge = claim is { Programs.Count: > 0 } ? claim.Merge with { Program = string.Join(ClaimPrograms.Separator, claim.Programs) } : claim?.Merge;
         return new MergeSource(
-            student.FirstName, student.MiddleName, student.LastName, student.Suffix, student.PreferredName, student.Sasid, offer, claim?.Merge);
+            student.FirstName, student.MiddleName, student.LastName, student.Suffix, student.PreferredName, student.Sasid, student.Address, offer, merge);
     }
 }

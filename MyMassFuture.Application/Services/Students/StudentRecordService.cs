@@ -26,6 +26,7 @@ public sealed class StudentRecordService : IStudentRecordService
     public const string ActionWithdrawClaim = "WithdrawClaim";
     public const string ActionResendConfirmation = "ResendConfirmation";
     public const string ActionViewAsStudent = "ViewAsStudent";
+    public const string ActionImpersonate = "Impersonate";
     public const string ActionDelete = "Delete";
 
     /// <summary>The portal route the linking notices open.</summary>
@@ -219,6 +220,8 @@ public sealed class StudentRecordService : IStudentRecordService
             return ServiceResult<Student360Dto>.NotFound();
         }
 
+        // Only a record with no account is waiting on an invitation; a linked one needs no extra query.
+        var invitation = view.UserId is null ? await _students.GetLatestInvitationAsync(studentId, cancellationToken) : null;
         var today = _clock.EasternToday;
         return ServiceResult<Student360Dto>.Ok(new Student360Dto
         {
@@ -240,9 +243,20 @@ public sealed class StudentRecordService : IStudentRecordService
             CompletenessPercent = view.CompletenessPercent,
             Counts = view.Counts,
             SubmittedClaimNumber = view.SubmittedClaimNumber,
+            Invitation = invitation is null ? null : InvitationSummary(invitation),
             Actions = ActionsFor(view),
         });
     }
+
+    /// <summary>Accepted: the account exists but the record is not verified yet. Expired: it can no longer be used.</summary>
+    private StudentInvitationSummaryDto InvitationSummary(StudentInvitationView invitation) => new(
+        invitation.AcceptedAt is not null ? StudentInvitationSummaryDto.Accepted
+            : invitation.RevokedAt is not null || invitation.ExpiresAt <= _clock.UtcNow ? StudentInvitationSummaryDto.Expired
+            : StudentInvitationSummaryDto.Sent,
+        invitation.Email,
+        invitation.SentAt,
+        invitation.ExpiresAt,
+        invitation.AcceptedAt);
 
     private IReadOnlyList<ActionStateDto> ActionsFor(Student360View view)
     {
@@ -269,6 +283,8 @@ public sealed class StudentRecordService : IStudentRecordService
                 : claimed ? "The student has a claim. Withdraw the claim first." : null),
             // Every staff role may look, read-only users included (DHE_CONSOLE_PLAN.md, Student 360 page).
             new(ActionViewAsStudent, linked, linked ? null : "The record is not linked to an account."),
+            // Signs in to the portal as the student, so only roles that may change records (DHE_CONSOLE_PLAN.md section 7.3).
+            new(ActionImpersonate, operatorRole && linked, !operatorRole ? NoOperator : linked ? null : "The record is not linked to an account."),
         ];
     }
 }

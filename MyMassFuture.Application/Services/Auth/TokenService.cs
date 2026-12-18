@@ -31,7 +31,7 @@ public sealed class TokenService : ITokenService
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.Key)), SecurityAlgorithms.HmacSha256);
     }
 
-    public IssuedAccessToken CreateAccessToken(TokenSubject subject, string app, Guid sessionId)
+    public IssuedAccessToken CreateAccessToken(TokenSubject subject, string app, Guid sessionId, Impersonator? impersonator = null)
     {
         ArgumentNullException.ThrowIfNull(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(app);
@@ -49,7 +49,17 @@ public sealed class TokenService : ITokenService
         AddIfSet(claims, MmfClaimTypes.StudentId, subject.StudentId);
         AddIfSet(claims, MmfClaimTypes.GuardianId, subject.GuardianId);
         AddIfSet(claims, MmfClaimTypes.InstitutionId, subject.InstitutionId);
-        return Sign(claims, TimeSpan.FromMinutes(_jwt.AccessTokenMinutes));
+
+        var lifetime = TimeSpan.FromMinutes(_jwt.AccessTokenMinutes);
+        if (impersonator is not null)
+        {
+            claims.Add(new Claim(MmfClaimTypes.Scope, TokenScopes.Impersonation));
+            claims.Add(new Claim(MmfClaimTypes.Actor, impersonator.UserName));
+            claims.Add(new Claim(MmfClaimTypes.ImpersonatorId, impersonator.UserId.ToString()));
+            lifetime = Shortest(lifetime, impersonator.EndsAt);
+        }
+
+        return Sign(claims, lifetime);
     }
 
     public IssuedAccessToken CreatePreviewToken(Guid staffUserId, string staffUserName, string? staffEmail, Guid studentId)
@@ -91,7 +101,7 @@ public sealed class TokenService : ITokenService
         return new IssuedAccessToken(token, expiresAt);
     }
 
-    public IssuedRefreshToken CreateRefreshToken(string app)
+    public IssuedRefreshToken CreateRefreshToken(string app, DateTime? notAfter = null)
     {
         var lifetime = app switch
         {
@@ -100,8 +110,20 @@ public sealed class TokenService : ITokenService
             _ => throw new ArgumentOutOfRangeException(nameof(app), app, "Unknown app."),
         };
 
+        if (notAfter is { } end)
+        {
+            lifetime = Shortest(lifetime, end);
+        }
+
         var token = SecureToken.Create();
         return new IssuedRefreshToken(token, SecureToken.Hash(token), _clock.UtcNow.Add(lifetime));
+    }
+
+    /// <summary><paramref name="lifetime"/>, cut short so it ends by <paramref name="end"/> (UTC); never negative.</summary>
+    private TimeSpan Shortest(TimeSpan lifetime, DateTime end)
+    {
+        var remaining = end - _clock.UtcNow;
+        return remaining < lifetime ? (remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero) : lifetime;
     }
 
     private static void AddIfSet(List<Claim> claims, string type, Guid? value)

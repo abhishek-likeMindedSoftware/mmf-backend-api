@@ -3,7 +3,7 @@ using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Core.Entities;
 
-/// <summary>A single-use token for email verification or password reset, stored as a SHA-256 hash only.</summary>
+/// <summary>A single-use token for email verification, password reset or an impersonation handoff, stored as a SHA-256 hash only.</summary>
 [NotAudited]
 public class AuthToken : BaseEntity
 {
@@ -17,4 +17,8 @@ public class AuthToken : BaseEntity
 
     public DateTime ExpiresAt { get; set; }
     public DateTime? UsedAt { get; set; }
+
+    /// <summary>For an impersonation handoff: the staff user who asked for it. <see cref="UserId"/> is the student's account.</summary>
+    public Guid? ActorUserId { get; set; }
+    public AppUser? ActorUser { get; set; }
 }

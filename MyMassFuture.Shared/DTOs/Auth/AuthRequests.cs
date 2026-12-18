@@ -148,3 +148,10 @@ public static class AuthFieldLimits
     /// <summary>Tokens are 43 base64url characters; the limit only stops oversized input.</summary>
     public const int Token = 200;
 }
+
+/// <summary>The single-use code the console handed to the portal to start an impersonation session.</summary>
+public sealed class ImpersonationRedeemRequest
+{
+    [Required, MaxLength(AuthFieldLimits.Token)]
+    public string Code { get; set; } = string.Empty;
+}

@@ -52,6 +52,9 @@ public sealed class DataSourceServiceTests : IDisposable
     public async Task Run_now_on_the_delivery_source_sends_every_record_that_is_due()
     {
         await _host.SeedAsync(demoDeliveries: true);
+        // The seed's portal records are delivered at once; two REST records wait to be sent.
+        await _host.RestDeliveryAsync(DeliverySeed.SalemStateCode);
+        await _host.RestDeliveryAsync(DeliverySeed.SalemStateCode);
         var id = await SourceIdAsync(DataSourceSeed.DeliveryName);
         var queued = await _host.Query(db => db.Deliveries.CountAsync(d => d.Status == DeliveryStatus.Queued));
         var luis = await _host.LuisAsync();
@@ -59,7 +62,7 @@ public sealed class DataSourceServiceTests : IDisposable
         var result = await _host.DataSources(luis, _sender, s => s.RunAsync(id, default));
 
         result.Success.Should().BeTrue(result.Message);
-        queued.Should().BeGreaterThan(0);
+        queued.Should().Be(2);
         result.Data!.Status.Should().Be(nameof(RunStatus.Succeeded));
         result.Data.RecordsRead.Should().Be(queued);
         result.Data.RecordsLoaded.Should().Be(queued);
@@ -83,12 +86,14 @@ public sealed class DataSourceServiceTests : IDisposable
     public async Task A_run_where_the_college_refuses_every_record_is_failed()
     {
         await _host.SeedAsync(demoDeliveries: true);
+        await _host.RestDeliveryAsync(DeliverySeed.SalemStateCode);
         var id = await SourceIdAsync(DataSourceSeed.DeliveryName);
         _sender.Fail = true;
 
         var result = await _host.DataSources(await _host.LuisAsync(), _sender, s => s.RunAsync(id, default));
 
         result.Data!.Status.Should().Be(nameof(RunStatus.Failed));
+        result.Data.RecordsRead.Should().Be(1);
         result.Data.RecordsFailed.Should().Be(result.Data.RecordsRead);
         (await _host.Query(db => db.Deliveries.CountAsync(d => d.Status == DeliveryStatus.Queued))).Should().Be(0);
     }

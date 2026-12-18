@@ -156,6 +156,9 @@ public static class AuthExtensions
             .AddPolicy(PolicyConstants.ProgramAdministrator, p => p
                 .RequireRole(RoleConstants.AdministratorRoles)
                 .RequireClaim(MmfClaimTypes.App, AppNames.Console))
+            .AddPolicy(PolicyConstants.SuperAdministrator, p => p
+                .RequireRole(RoleConstants.SuperAdministrator)
+                .RequireClaim(MmfClaimTypes.App, AppNames.Console))
             .AddPolicy(PolicyConstants.InstitutionUser, p => p
                 .RequireRole(RoleConstants.InstitutionUser)
                 .RequireClaim(MmfClaimTypes.App, AppNames.Console)

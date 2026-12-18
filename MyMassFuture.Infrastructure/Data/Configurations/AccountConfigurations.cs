@@ -57,8 +57,11 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.Property(e => e.ReplacedByTokenHash).HasMaxLength(100);
         builder.Property(e => e.CreatedByIpHash).HasMaxLength(100);
         builder.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId);
+        builder.HasOne(e => e.ImpersonatorUser).WithMany().HasForeignKey(e => e.ImpersonatorUserId);
         builder.HasIndex(e => e.TokenHash).IsUnique();
         builder.HasIndex(e => e.SessionId);
+        // Signing out of the console ends the impersonation sessions the staff user started.
+        builder.HasIndex(e => e.ImpersonatorUserId).HasFilter("[ImpersonatorUserId] IS NOT NULL");
     }
 }
 
@@ -68,6 +71,7 @@ internal sealed class AuthTokenConfiguration : IEntityTypeConfiguration<AuthToke
     {
         builder.Property(e => e.TokenHash).HasMaxLength(100);
         builder.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId);
+        builder.HasOne(e => e.ActorUser).WithMany().HasForeignKey(e => e.ActorUserId);
         builder.HasIndex(e => e.TokenHash).IsUnique();
     }
 }

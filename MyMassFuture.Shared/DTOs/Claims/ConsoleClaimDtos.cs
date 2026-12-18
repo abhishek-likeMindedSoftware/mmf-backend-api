@@ -62,7 +62,8 @@ public sealed record ConsoleClaimDetailDto(
     IReadOnlyList<ConsoleClaimAnswerDto> ProfileAnswers,
     IReadOnlyList<ConsoleClaimAcknowledgmentDto> Acknowledgments,
     IReadOnlyList<ConsoleClaimEventDto> Events,
-    IReadOnlyList<ConsoleClaimDeliveryDto> Deliveries);
+    IReadOnlyList<ConsoleClaimDeliveryDto> Deliveries,
+    IReadOnlyList<string> Programs);
 
 /// <summary>A Program Administrator withdraws a claim for the student: a WithdrawReason lookup code and the audit reason (10 to 500 characters).</summary>
 public sealed record WithdrawOnBehalfRequest(string ReasonCode, string Reason);

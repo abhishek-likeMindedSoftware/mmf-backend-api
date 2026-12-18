@@ -26,6 +26,7 @@ internal static class AuthAuditActions
 {
     public const string SignedIn = "Auth.SignedIn";
     public const string DemoSignedIn = "Auth.DemoSignedIn";
+    public const string ImpersonationStarted = "Auth.ImpersonationStarted";
     public const string LockedOut = "Auth.LockedOut";
     public const string SignedOut = "Auth.SignedOut";
     public const string RefreshTokenReused = "Auth.RefreshTokenReused";

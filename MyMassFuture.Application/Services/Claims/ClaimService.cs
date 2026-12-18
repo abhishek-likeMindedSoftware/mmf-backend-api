@@ -160,17 +160,21 @@ public sealed partial class ClaimService : IClaimService
         {
             if (request.Undecided)
             {
-                claim.ProgramUndecided = true;
-                claim.ProgramId = null;
-                claim.Program = null;
+                ClaimPrograms.Clear(claim);
                 return null;
             }
 
-            var program = claim.Institution.Programs.FirstOrDefault(p => p.Code == request.ProgramCode && p.IsActive && p.DirectAdmissionEligible);
-            if (program is null) return Failure("programCode", "Choose one of the programs shown.");
-            claim.ProgramId = program.Id;
-            claim.Program = program;
-            claim.ProgramUndecided = false;
+            IEnumerable<string> sent = request.ProgramCodes is { Count: > 0 } list ? list : request.ProgramCode is { } one ? [one] : [];
+            var codes = sent.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).Distinct(StringComparer.Ordinal).ToList();
+            if (codes.Count == 0) return Failure("programCode", "Choose a program or say you are not sure yet.");
+            if (codes.Count > 1 && !claim.Institution.AllowMultiplePrograms)
+            {
+                return ServiceResult<ClaimDto>.Invalid(ErrorCodes.ClaimOneProgramOnly, $"{claim.Institution.ShortName} accepts one program. Choose one.");
+            }
+
+            var programs = codes.Select(code => claim.Institution.Programs.FirstOrDefault(p => p.Code == code && p.IsActive && p.DirectAdmissionEligible)).ToList();
+            if (programs.Any(p => p is null)) return Failure("programCode", "Choose from the programs shown.");
+            ClaimPrograms.Set(claim, programs.Select(p => p!).ToList());
             return null;
         }, cancellationToken);
 
@@ -302,7 +306,7 @@ public sealed partial class ClaimService : IClaimService
         var steps = new List<StepCheck>
         {
             new("profile", "Confirm your profile", claim.ConfirmedProfileAt is not null, "Confirm that your profile is correct."),
-            new("program", "Choose your program", claim.ProgramId is not null || claim.ProgramUndecided, "Choose a program or say you are not sure yet."),
+            ProgramStep(claim),
             new("housing", "Start term and housing", claim.HousingInterest is not null, "Choose your housing interest."),
             new("contact", "Contact and communication", claim.ConfirmedContactAt is not null, "Check your contact details."),
         };
@@ -315,6 +319,20 @@ public sealed partial class ClaimService : IClaimService
             requiredAcknowledgments.All(acceptedCodes.Contains) && consentGranted && !string.IsNullOrWhiteSpace(claim.TypedName),
             "Accept every agreement and type your full legal name."));
         return steps;
+    }
+
+    /// <summary>
+    /// Step 2 is done with a program chosen, or "not sure yet". More than one program counts only while the college allows it:
+    /// when DHE turns the setting off, a draft with several must be cut back to one before it can be submitted.
+    /// </summary>
+    private static StepCheck ProgramStep(Claim claim)
+    {
+        const string Title = "Choose your program";
+        if (claim.ProgramUndecided) return new("program", Title, true, string.Empty);
+        if (claim.ProgramId is null) return new("program", Title, false, "Choose a program or say you are not sure yet.");
+        return ClaimPrograms.Chosen(claim).Count > 1 && !claim.Institution.AllowMultiplePrograms
+            ? new("program", Title, false, $"{claim.Institution.ShortName} now accepts one program. Choose one.")
+            : new("program", Title, true, string.Empty);
     }
 
     /// <summary>Everything that would block submit right now, each with its own code (PORT-FROM-MOCK 1.2). Submit re-runs the same list.</summary>
@@ -366,14 +384,7 @@ public sealed partial class ClaimService : IClaimService
         var programs = institution.Programs.Where(p => p.IsActive && p.DirectAdmissionEligible).OrderBy(p => p.Name).Select(OfferService.ToProgramDto).ToList();
         var steps = Steps(claim, ctx);
 
-        string Merge(string text) => MergeField().Replace(text, m => m.Groups[1].Value switch
-        {
-            "institution" => institution.Name,
-            "term" => claim.Term.Name,
-            "preferred_name" => ctx.Student.PreferredName ?? ctx.Student.FirstName,
-            "graduation_year" => ctx.Student.GraduationYear.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            _ => m.Value,
-        });
+        string Merge(string text) => AgreementText.Merge(text, claim, ctx.Student, institution.Name);
 
         // A draft shows today's Published wording. A submitted claim shows exactly what the student accepted, with that version.
         List<TemplateItemDto> acknowledgments;
@@ -402,7 +413,8 @@ public sealed partial class ClaimService : IClaimService
             claim.ConfirmedProfileAt is not null, new ClaimContactDto(claim.ContactEmail, claim.ContactMobilePhone, claim.ContactSmsOptIn, claim.CommunicationLanguage),
             acknowledgments, consents, claim.TypedName,
             claim.RequiresGuardianConsent, guardian,
-            ctx.HasCollegeQuestions, institution.ShortName);
+            ctx.HasCollegeQuestions, institution.ShortName,
+            ClaimPrograms.Chosen(claim).Select(p => p.Code).ToList(), institution.AllowMultiplePrograms);
     }
 
     private static ClaimGuardianConsentDto GuardianStatus(Claim claim, ClaimContext ctx)
@@ -428,6 +440,10 @@ public sealed partial class ClaimService : IClaimService
     private (string Message, string ErrorCode)? ReadOnly() =>
         _currentUser.IsPreview ? ("Preview is read only.", ErrorCodes.PreviewReadOnly) : null;
 
+    /// <summary>Claim, withdraw and change selection: refused for a preview, and while staff impersonate the student.</summary>
+    private (string Message, string ErrorCode)? StudentOnly() =>
+        ReadOnly() ?? (_currentUser.IsImpersonating ? (ImpersonationRules.StudentOnlyMessage, ErrorCodes.ImpersonationNotAllowed) : null);
+
     private bool NeedsGuardian(Student student, ProgramSetting settings) =>
         settings.GuardianConsentRequiredUnder18 && StudentAge.IsUnder18(student.DateOfBirth, _clock.EasternToday);
 
@@ -450,7 +466,4 @@ public sealed partial class ClaimService : IClaimService
     private static ServiceResult ClaimNotFound() => ServiceResult.NotFound("We could not find that claim.");
 
     private static ServiceResult NotDraft() => ServiceResult.Invalid(ErrorCodes.ClaimNotDraft, "Only a claim in progress can be discarded. A submitted claim can be withdrawn.");
-
-    [GeneratedRegex(@"\{\{\s*([a-z0-9_]+)\s*\}\}", RegexOptions.CultureInvariant)]
-    private static partial Regex MergeField();
 }

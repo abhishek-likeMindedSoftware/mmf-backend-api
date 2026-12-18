@@ -83,6 +83,10 @@ public sealed class InstitutionDto
     public decimal Longitude { get; set; }
 
     public bool HousingAvailable { get; set; }
+
+    /// <summary>Students claiming a spot may choose more than one program. False (one program) by default.</summary>
+    public bool AllowMultiplePrograms { get; set; }
+
     public bool IsParticipating { get; set; }
     public bool IsActive { get; set; } = true;
 
@@ -247,7 +251,7 @@ public sealed class ChannelDto
 
     public ChannelType ChannelType { get; set; }
 
-    /// <summary>An absolute URL (https for RestApi and Crm, sftp for Sftp).</summary>
+    /// <summary>An absolute URL (https for RestApi and Crm, sftp for Sftp). None for Portal: it is not kept.</summary>
     [MaxLength(250)]
     public string? EndpointUrl { get; set; }
 

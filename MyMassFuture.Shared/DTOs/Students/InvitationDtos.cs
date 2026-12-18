@@ -14,10 +14,10 @@ public sealed record ImportContactsResultDto(int Updated, IReadOnlyList<SkippedI
 
 public sealed record InvitationTokenRequest([Required, MaxLength(200)] string Token);
 
-/// <summary>What the accept page shows before the student proves who they are.</summary>
+/// <summary>What the accept page shows before the student chooses a password.</summary>
 public sealed record InvitationPreviewDto(string FirstName, string EmailMasked, DateTime ExpiresAt);
 
+/// <summary>Creates the student's account from an invitation. The record is linked later, through Find your record.</summary>
 public sealed record AcceptInvitationRequest(
     [Required, MaxLength(200)] string Token,
-    DateOnly DateOfBirth,
     [Required, MaxLength(128)] string Password);

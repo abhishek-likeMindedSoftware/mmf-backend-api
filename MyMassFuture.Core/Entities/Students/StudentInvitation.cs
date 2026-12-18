@@ -3,8 +3,9 @@ using MyMassFuture.Core.Auditing;
 namespace MyMassFuture.Core.Entities;
 
 /// <summary>
-/// A single-use link emailed to a student so they can create their account and link it to their record. Only the hash of
-/// the token is stored. A newer invitation revokes the older one.
+/// A single-use link emailed to a student so they can create their account. It does not link the record: the student
+/// then finds the record and answers the identity questions. Only the hash of the token is stored. A newer invitation
+/// revokes the older one.
 /// </summary>
 [NotAudited]
 public class StudentInvitation : BaseEntity
@@ -19,7 +20,4 @@ public class StudentInvitation : BaseEntity
     public DateTime ExpiresAt { get; set; }
     public DateTime? AcceptedAt { get; set; }
     public DateTime? RevokedAt { get; set; }
-
-    /// <summary>Wrong dates of birth entered with this link.</summary>
-    public int FailedAttempts { get; set; }
 }

@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IDemoAuthService, DemoAuthService>();
+        services.AddScoped<IImpersonationService, ImpersonationService>();
         services.AddScoped<IEmailComposer, EmailComposer>();
         services.AddScoped<IStudentEmails, StudentEmails>();
         services.AddScoped<IInvitationService, Services.Students.InvitationService>();
@@ -81,6 +82,7 @@ public static class DependencyInjection
         services.AddScoped<IConsoleMessageService, Services.Records.ConsoleMessageService>();
         services.AddScoped<IConsoleDocumentService, Services.Records.ConsoleDocumentService>();
         services.AddScoped<IDemoService, Services.Demo.DemoService>();
+        services.AddScoped<ISystemContentService, Services.Content.SystemContentService>();
         services.TryAddSingleton<IMessageNotifier, NullMessageNotifier>();
         services.AddScoped<INotificationService, Services.Records.NotificationService>();
         services.AddScoped<IProfileService, Services.Records.ProfileService>();

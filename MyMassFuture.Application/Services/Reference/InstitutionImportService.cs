@@ -255,6 +255,7 @@ public sealed class InstitutionImportService : IInstitutionImportService
         Latitude = source.Latitude,
         Longitude = source.Longitude,
         HousingAvailable = source.HousingAvailable,
+        AllowMultiplePrograms = source.AllowMultiplePrograms,
         IsParticipating = source.IsParticipating,
         IsActive = source.IsActive,
         WebsiteUrl = source.WebsiteUrl,

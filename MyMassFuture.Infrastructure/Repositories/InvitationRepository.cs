@@ -16,7 +16,7 @@ public sealed class InvitationRepository : IInvitationRepository
         _db.Students.Where(s => studentIds.Contains(s.Id)).ToListAsync(cancellationToken);
 
     public Task<List<Student>> FindStudentsBySasidAsync(IReadOnlyCollection<string> sasids, CancellationToken cancellationToken) =>
-        _db.Students.Where(s => sasids.Contains(s.Sasid)).ToListAsync(cancellationToken);
+        _db.Students.Include(s => s.User).Where(s => sasids.Contains(s.Sasid)).ToListAsync(cancellationToken);
 
     public async Task<List<(Guid StudentId, string Email)>> FindStudentEmailsAsync(
         IReadOnlyCollection<string> emails, CancellationToken cancellationToken)

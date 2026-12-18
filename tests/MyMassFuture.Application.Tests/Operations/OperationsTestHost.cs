@@ -76,6 +76,73 @@ internal sealed class OperationsTestHost : IDisposable
         return await act(service);
     }
 
+    /// <summary>The address of the REST channel <see cref="RestDeliveryAsync"/> puts a college on.</summary>
+    public const string RestEndpoint = "https://college.example.test/intents";
+
+    /// <summary>
+    /// The seed delivers every record through the college portal, which cannot fail. For the send, retry and resend rules
+    /// this puts the college on a REST channel (records then go to the test's <see cref="FakeDeliverySender"/>) and takes
+    /// one of its delivered claims back to a record the college does not have yet: Queued with no attempts, or Failed after
+    /// <paramref name="failedAttempts"/> refused attempts with no retry due. A record that used up its attempts has its High
+    /// DeliveryFailure work item, as the dispatcher leaves it. Each call takes another claim.
+    /// </summary>
+    public async Task<Guid> RestDeliveryAsync(string institutionCode, int failedAttempts = 0)
+    {
+        await using var db = Db.NewContext();
+        var channel = await db.InstitutionChannels.SingleAsync(c => c.Institution.Code == institutionCode && c.IsActive);
+        channel.ChannelType = ChannelType.RestApi;
+        channel.EndpointUrl = RestEndpoint;
+
+        var delivered = await db.Deliveries
+            .Include(d => d.Claim).ThenInclude(c => c.Institution)
+            .Where(d => d.ChannelId == channel.Id && d.Action == DeliveryAction.Claim && d.Status == DeliveryStatus.Delivered
+                && d.Claim.Status == ClaimStatus.Delivered)
+            .OrderByDescending(d => d.Claim.ClaimNumber)
+            .FirstAsync();
+        var claim = delivered.Claim;
+        claim.Status = ClaimStatus.Submitted;
+        db.Deliveries.Remove(delivered);
+
+        var now = Db.Clock.UtcNow;
+        var failed = failedAttempts > 0;
+        var error = failed ? FakeDeliverySender.RefusedError : null;
+        var record = new Core.Entities.Delivery
+        {
+            Id = Guid.NewGuid(),
+            ClaimId = claim.Id,
+            InstitutionId = claim.InstitutionId,
+            ChannelId = channel.Id,
+            Action = DeliveryAction.Claim,
+            Status = failed ? DeliveryStatus.Failed : DeliveryStatus.Queued,
+            PayloadVersion = delivered.PayloadVersion,
+            PayloadJson = delivered.PayloadJson,
+            AttemptCount = failedAttempts,
+            LastAttemptAt = failed ? now : null,
+            LastError = error,
+        };
+        for (var attempt = 1; attempt <= failedAttempts; attempt++)
+        {
+            record.Attempts.Add(new Core.Entities.DeliveryAttempt
+            {
+                AttemptNumber = attempt, AttemptedAt = now, Succeeded = false, HttpStatus = FakeDeliverySender.RefusedStatus, Error = error,
+                TriggeredBy = DeliveryDispatcher.SystemTrigger,
+            });
+        }
+
+        db.Deliveries.Add(record);
+        var maxAttempts = await db.ProgramSettings.Select(s => s.DeliveryMaxAttempts).SingleAsync();
+        if (failed && failedAttempts >= maxAttempts)
+        {
+            await new WorkItemFactory(new WorkItemRepository(db), Db.Clock).AddAsync(
+                WorkItemType.DeliveryFailure, Priority.High,
+                WorkItemFactory.DeliveryFailedSummary(claim.ClaimNumber, claim.Institution.ShortName, failedAttempts, error),
+                claim.StudentId, WorkItemFactory.DeliveryEntity, record.Id, default);
+        }
+
+        await db.SaveChangesAsync();
+        return record.Id;
+    }
+
     /// <summary>A college user of the persona's college (Dana: Salem State).</summary>
     public async Task<FakeCurrentUser> InstitutionUserAsync(string persona = "dana")
     {
@@ -253,7 +320,7 @@ internal sealed class OperationsTestHost : IDisposable
         await using var context = Db.NewContext();
         var service = new Student360Service(
             new StudentRepository(context), new OfferFileRepository(context), new ProfileRepository(context), new ReferenceRepository(context),
-            new RecordsRepository(context), new UnitOfWork(context), user, Db.AuditContext, Db.Clock, Grid(context));
+            new RecordsRepository(context), new AccountRepository(context), new UnitOfWork(context), user, Db.AuditContext, Db.Clock, Grid(context));
         return await act(service);
     }
 
@@ -262,7 +329,7 @@ internal sealed class OperationsTestHost : IDisposable
         Db.CurrentUser = user;
         await using var context = Db.NewContext();
         var service = new CorrectionService(
-            new CorrectionRepository(context), new StudentRepository(context), new RecordsRepository(context), new UnitOfWork(context), user,
+            new CorrectionRepository(context), new StudentRepository(context), new RecordsRepository(context), new AccountRepository(context), new UnitOfWork(context), user,
             Db.AuditContext, Db.Clock, Grid(context), new EfGridQueryExecutor());
         return await act(service);
     }

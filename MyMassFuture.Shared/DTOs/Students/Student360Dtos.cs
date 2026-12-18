@@ -29,8 +29,22 @@ public sealed class Student360Dto
     /// <summary>The student's submitted claim (Submitted, Delivered or Acknowledged), the one Withdraw claim acts on; null when none.</summary>
     public string? SubmittedClaimNumber { get; init; }
 
+    /// <summary>The newest link invitation while the record has no account; null once linked or when none was sent.</summary>
+    public StudentInvitationSummaryDto? Invitation { get; init; }
+
     /// <summary>Unlock, LinkToStudent and Unlink, each with whether the caller may use it now and why not.</summary>
     public IReadOnlyList<ActionStateDto> Actions { get; init; } = [];
+}
+
+/// <summary>
+/// A record's newest link invitation. <see cref="Accepted"/> means the student created their account from it but has not yet
+/// found the record and answered the identity questions, so the record is still not linked.
+/// </summary>
+public sealed record StudentInvitationSummaryDto(string Status, string Email, DateTime SentAt, DateTime ExpiresAt, DateTime? AcceptedAt)
+{
+    public const string Sent = "Sent";
+    public const string Accepted = "Accepted";
+    public const string Expired = "Expired";
 }
 
 /// <summary>The counts on the Student 360 tabs.</summary>
@@ -83,3 +97,9 @@ public sealed record ConfirmationSentDto(DateTime SentAt);
 
 /// <summary>A five-minute, read-only "View as student" token; the console opens <c>{portal}/preview?token=...</c>.</summary>
 public sealed record PreviewTokenDto(string Token, DateTime ExpiresAt);
+
+/// <summary>
+/// "Impersonate": the portal address the console opens in a new tab. It carries a single-use code in the fragment
+/// (never sent to a server or kept in logs) that works until <see cref="ExpiresAt"/>.
+/// </summary>
+public sealed record ImpersonationStartDto(string Url, DateTime ExpiresAt);

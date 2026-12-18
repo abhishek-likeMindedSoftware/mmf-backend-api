@@ -53,8 +53,16 @@ public sealed class AccountSessionFactory
     /// returns the token pair. Nothing is saved: the caller saves once, then builds the user with
     /// <see cref="CompleteAsync{TUser}"/>. Pass <paramref name="knownScope"/> for an account that is not saved yet.
     /// </summary>
+    public Task<IssuedTokens> IssueAsync(
+        AppUser user, string app, Guid sessionId, AccountScope? knownScope, CancellationToken cancellationToken) =>
+        IssueAsync(user, app, sessionId, knownScope, impersonator: null, cancellationToken);
+
+    /// <summary>
+    /// <see cref="IssueAsync(AppUser, string, Guid, AccountScope?, CancellationToken)"/>; with <paramref name="impersonator"/> the session is a staff impersonation of <paramref name="user"/>: both tokens
+    /// end by <see cref="Impersonator.EndsAt"/>, the row keeps the staff user, and the staff user is the audit actor.
+    /// </summary>
     public async Task<IssuedTokens> IssueAsync(
-        AppUser user, string app, Guid sessionId, AccountScope? knownScope, CancellationToken cancellationToken)
+        AppUser user, string app, Guid sessionId, AccountScope? knownScope, Impersonator? impersonator, CancellationToken cancellationToken)
     {
         var roles = RolesOf(user);
         var scope = knownScope ?? await _accounts.GetScopeAsync(user.Id, cancellationToken);
@@ -68,8 +76,8 @@ public sealed class AccountSessionFactory
             roles.Contains(RoleConstants.Guardian) ? scope.GuardianId : null,
             roles.Contains(RoleConstants.InstitutionUser) ? user.InstitutionId : null);
 
-        var access = _tokens.CreateAccessToken(subject, app, sessionId);
-        var refresh = _tokens.CreateRefreshToken(app);
+        var access = _tokens.CreateAccessToken(subject, app, sessionId, impersonator);
+        var refresh = _tokens.CreateRefreshToken(app, impersonator?.EndsAt);
 
         _accounts.AddRefreshToken(new RefreshToken
         {
@@ -79,16 +87,26 @@ public sealed class AccountSessionFactory
             App = app,
             ExpiresAt = refresh.ExpiresAt,
             CreatedByIpHash = _currentUser.IpAddress is { } ip ? SecureToken.Hash(ip) : null,
+            ImpersonatorUserId = impersonator?.UserId,
         });
 
-        ActAs(user, roles, scope);
-        return new IssuedTokens(access, refresh);
+        if (impersonator is null)
+        {
+            ActAs(user, roles, scope);
+        }
+        else
+        {
+            _auditContext.ActAs(new AuditActor(
+                ActorType.Staff, ActorIdentity.IdFor(ActorType.Staff, impersonator.UserName, impersonator.UserId, null, null), impersonator.UserId, user.Id));
+        }
+
+        return new IssuedTokens(access, refresh, impersonator);
     }
 
     /// <summary>Records the next save as <paramref name="user"/> (the caller of an anonymous endpoint is not signed in yet).</summary>
     public void ActAs(AppUser user, IReadOnlyList<string> roles, AccountScope scope)
     {
-        var type = ActorIdentity.TypeFor(roles, isPreview: false);
+        var type = ActorIdentity.TypeFor(roles, usedByStaff: false);
         _auditContext.ActAs(new AuditActor(type, ActorIdentity.IdFor(type, user.UserName, user.Id, scope.StudentId, scope.GuardianId), user.Id));
     }
 
@@ -100,6 +118,11 @@ public sealed class AccountSessionFactory
         object? me = app == AppNames.Portal
             ? await GetPortalMeAsync(user.Id, cancellationToken)
             : await GetConsoleMeAsync(user.Id, cancellationToken);
+
+        if (me is MeDto portalMe && tokens.Impersonator is { } impersonator)
+        {
+            me = portalMe with { Impersonation = new MeImpersonationDto(impersonator.DisplayName, impersonator.EndsAt) };
+        }
 
         return me is TUser typed
             ? new AuthSession<TUser>(app, tokens.Access.Token, tokens.Access.ExpiresAt, tokens.Refresh.Token, tokens.Refresh.ExpiresAt, typed)
@@ -200,5 +223,5 @@ public sealed class AccountSessionFactory
         $"{(string.IsNullOrWhiteSpace(preferredName) ? firstName : preferredName)} {lastName}";
 }
 
-/// <summary>The token pair of a session being started; the refresh token row is already added.</summary>
-public sealed record IssuedTokens(IssuedAccessToken Access, IssuedRefreshToken Refresh);
+/// <summary>The token pair of a session being started; the refresh token row is already added. <see cref="Impersonator"/> is set for a staff impersonation session.</summary>
+public sealed record IssuedTokens(IssuedAccessToken Access, IssuedRefreshToken Refresh, Impersonator? Impersonator = null);

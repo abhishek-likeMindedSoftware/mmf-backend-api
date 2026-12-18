@@ -280,6 +280,66 @@ public sealed class ClaimServiceTests : IDisposable
         name.Errors.Should().ContainKey("typedName");
     }
 
+    private Task AllowMultipleProgramsAsync(string claimNumber, bool allow) =>
+        _host.Query(async db =>
+        {
+            var institutionId = await db.Claims.Where(c => c.ClaimNumber == claimNumber).Select(c => c.InstitutionId).SingleAsync();
+            (await db.Institutions.SingleAsync(i => i.Id == institutionId)).AllowMultiplePrograms = allow;
+            return await db.SaveChangesAsync();
+        });
+
+    [Fact]
+    public async Task Several_programs_are_kept_in_order_only_where_the_college_allows_them()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var claim = await StartAsync(maya, (await OfferSlugsAsync(maya))[0]);
+        var n = claim.ClaimNumber;
+        var codes = claim.Programs.Select(p => p.Code).Take(2).ToList();
+        codes.Should().HaveCount(2, "the test needs a college with two direct admission programs");
+        claim.AllowMultiplePrograms.Should().BeFalse("one program is the default");
+
+        var refused = await As(maya, s => s.SaveProgramStepAsync(n, new SaveStep2Request(null, false, codes), default));
+        refused.ErrorCode.Should().Be(ErrorCodes.ClaimOneProgramOnly);
+
+        await AllowMultipleProgramsAsync(n, true);
+        var both = await As(maya, s => s.SaveProgramStepAsync(n, new SaveStep2Request(null, false, codes), default));
+        both.Success.Should().BeTrue(both.Message);
+        both.Data!.AllowMultiplePrograms.Should().BeTrue();
+        both.Data.ProgramCodes.Should().Equal(codes);
+        both.Data.ProgramCode.Should().Be(codes[0]);
+
+        var second = await As(maya, s => s.SaveProgramStepAsync(n, new SaveStep2Request(null, false, [codes[1]]), default));
+        second.Data!.ProgramCodes.Should().Equal(codes[1]);
+        second.Data.ProgramCode.Should().Be(codes[1]);
+        (await _host.Query(db => db.ClaimPrograms.CountAsync(p => p.Claim.ClaimNumber == n))).Should().Be(1);
+
+        var undecided = await As(maya, s => s.SaveProgramStepAsync(n, new SaveStep2Request(null, true), default));
+        undecided.Data!.ProgramCodes.Should().BeEmpty();
+        undecided.Data.ProgramCode.Should().BeNull();
+        (await _host.Query(db => db.ClaimPrograms.CountAsync(p => p.Claim.ClaimNumber == n))).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_draft_with_several_programs_must_choose_one_after_the_college_turns_the_setting_off()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var claim = await StartAsync(maya, (await OfferSlugsAsync(maya))[0]);
+        var n = claim.ClaimNumber;
+        var codes = claim.Programs.Select(p => p.Code).Take(2).ToList();
+        await AllowMultipleProgramsAsync(n, true);
+        (await As(maya, s => s.SaveProgramStepAsync(n, new SaveStep2Request(null, false, codes), default))).Success.Should().BeTrue();
+
+        await AllowMultipleProgramsAsync(n, false);
+        var review = await As(maya, s => s.ReviewAsync(n, default));
+
+        var step = review.Data!.Steps.Single(s => s.Key == "program");
+        step.Valid.Should().BeFalse();
+        step.Message.Should().Contain("accepts one program");
+        review.Data.Blockers.Select(b => b.Code).Should().Contain(ClaimService.StepIncomplete);
+    }
+
     [Fact]
     public async Task On_campus_housing_is_refused_at_a_college_without_housing()
     {
@@ -426,6 +486,34 @@ public sealed class ClaimServiceTests : IDisposable
             payload.RootElement.GetProperty("action").GetString().Should().Be("claim");
         }
 
+        (await _host.Query(db => db.ClaimEvents.CountAsync(e => e.StudentId == maya && e.EventType == ClaimEventType.Delivered))).Should().Be(1);
+        (await _host.Query(db => db.WorkQueueItems.CountAsync(w => w.Type == WorkItemType.DeliveryFailure))).Should().Be(0);
+    }
+
+    // The Institution portal channel: the record lands in the college's console, so nothing is sent and nothing can fail.
+    [Fact]
+    public async Task Submitting_to_a_college_on_the_portal_delivers_the_claim_without_sending_anything()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        var institutionId = await InstitutionIdAsync(slugs[0]);
+        _sender.Fail = true;
+        await _host.Query(async db =>
+        {
+            db.InstitutionChannels.Add(new InstitutionChannel { InstitutionId = institutionId, ChannelType = ChannelType.Portal });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        var claim = await SubmittedClaimAsync(maya, slugs[0]);
+
+        claim.Status.Should().Be(ClaimStatus.Delivered);
+        _sender.Sent.Should().BeEmpty();
+        var delivery = await _host.Query(db => db.Deliveries.Include(d => d.Attempts).SingleAsync(d => d.Claim.ClaimNumber == claim.ClaimNumber));
+        delivery.Status.Should().Be(DeliveryStatus.Delivered);
+        delivery.LastError.Should().BeNull();
+        delivery.Attempts.Should().ContainSingle(a => a.Succeeded && a.HttpStatus == null && a.DurationMs == 0 && a.TriggeredBy == "system");
         (await _host.Query(db => db.ClaimEvents.CountAsync(e => e.StudentId == maya && e.EventType == ClaimEventType.Delivered))).Should().Be(1);
         (await _host.Query(db => db.WorkQueueItems.CountAsync(w => w.Type == WorkItemType.DeliveryFailure))).Should().Be(0);
     }

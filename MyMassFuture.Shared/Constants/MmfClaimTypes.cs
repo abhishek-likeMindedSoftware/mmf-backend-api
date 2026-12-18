@@ -20,8 +20,11 @@ public static class MmfClaimTypes
     /// <summary>The guardian invitation (<c>GuardianAccess.Id</c>) a family session was opened with.</summary>
     public const string AccessId = "access_id";
 
-    /// <summary>The staff user behind a preview ("View as student") token.</summary>
+    /// <summary>The staff user (username) behind a preview ("View as student") or impersonation token.</summary>
     public const string Actor = "act";
+
+    /// <summary>The staff user's <c>AppUser.Id</c> behind an impersonation token; the token's <c>sub</c> is the student's account.</summary>
+    public const string ImpersonatorId = "impersonator_id";
 }
 
 /// <summary>Values of the <c>app</c> claim.</summary>
@@ -38,4 +41,7 @@ public static class AppNames
 public static class TokenScopes
 {
     public const string Preview = "preview";
+
+    /// <summary>A staff user signed in to the portal as a student ("Impersonate"), with the student's rights less a few.</summary>
+    public const string Impersonation = "impersonation";
 }

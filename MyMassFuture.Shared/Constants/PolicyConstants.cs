@@ -35,6 +35,9 @@ public static class PolicyConstants
     /// <summary>ProgramAdministrator or SuperAdministrator.</summary>
     public const string ProgramAdministrator = "ProgramAdministrator";
 
+    /// <summary>SuperAdministrator only (seed missing system content).</summary>
+    public const string SuperAdministrator = "SuperAdministrator";
+
     /// <summary>InstitutionUser with <c>institution_id</c> present.</summary>
     public const string InstitutionUser = "InstitutionUser";
 

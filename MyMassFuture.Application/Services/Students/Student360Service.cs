@@ -40,6 +40,7 @@ public sealed class Student360Service : IStudent360Service
     private readonly IProfileRepository _profiles;
     private readonly IReferenceRepository _reference;
     private readonly IRecordsRepository _records;
+    private readonly IAccountRepository _accounts;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IAuditContext _auditContext;
@@ -52,6 +53,7 @@ public sealed class Student360Service : IStudent360Service
         IProfileRepository profiles,
         IReferenceRepository reference,
         IRecordsRepository records,
+        IAccountRepository accounts,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
         IAuditContext auditContext,
@@ -63,6 +65,7 @@ public sealed class Student360Service : IStudent360Service
         _profiles = profiles;
         _reference = reference;
         _records = records;
+        _accounts = accounts;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _auditContext = auditContext;
@@ -206,6 +209,7 @@ public sealed class Student360Service : IStudent360Service
 
         var student = (await _students.FindAsync(studentId, cancellationToken))!;
         student.PreferredName = Clean(request.PreferredName);
+        await StudentAccountName.SyncAsync(student, _accounts, cancellationToken);
         student.Email = Clean(request.Email);
         student.MobilePhone = Clean(request.MobilePhone);
         student.SmsOptIn = request.SmsOptIn && student.MobilePhone is not null;

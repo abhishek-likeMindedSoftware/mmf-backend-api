@@ -18,7 +18,7 @@ public class Claim : BaseEntity
     public Guid InstitutionId { get; set; }
     public Institution Institution { get; set; } = null!;
 
-    /// <summary>Chosen in step 2; null for Undecided.</summary>
+    /// <summary>Chosen in step 2: the first of <see cref="ProgramChoices"/>; null for Undecided.</summary>
     public Guid? ProgramId { get; set; }
     public Program? Program { get; set; }
 
@@ -65,6 +65,12 @@ public class Claim : BaseEntity
 
     /// <summary>Set at submit from the student's age and the program setting.</summary>
     public bool RequiresGuardianConsent { get; set; }
+
+    /// <summary>
+    /// Every program chosen in step 2, in the order chosen: one row, or more when the college allows several
+    /// (<see cref="Institution.AllowMultiplePrograms"/>). Empty for Undecided, and on claims saved before choices were kept.
+    /// </summary>
+    public ICollection<ClaimProgram> ProgramChoices { get; set; } = [];
 
     public ICollection<ClaimAcknowledgment> Acknowledgments { get; set; } = [];
     public ICollection<ClaimConsent> Consents { get; set; } = [];

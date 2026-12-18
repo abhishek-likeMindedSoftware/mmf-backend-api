@@ -484,6 +484,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<Guid?>("ImpersonatedUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -514,6 +517,9 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.HasIndex("ActorUserId", "OccurredAt");
 
+                    b.HasIndex("ImpersonatedUserId", "OccurredAt")
+                        .HasFilter("[ImpersonatedUserId] IS NOT NULL");
+
                     b.HasIndex("EntityName", "EntityId", "OccurredAt");
 
                     b.ToTable("AuditLogs", t =>
@@ -528,6 +534,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ActorUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -571,6 +580,8 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
 
                     b.HasIndex("TokenHash")
                         .IsUnique()
@@ -896,6 +907,53 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.HasIndex("StudentId", "OccurredAt");
 
                     b.ToTable("ClaimEvents");
+                });
+
+            modelBuilder.Entity("MyMassFuture.Core.Entities.ClaimProgram", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("ProgramId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramId");
+
+                    b.HasIndex("ClaimId", "ProgramId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("ClaimPrograms");
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.ConsentRequest", b =>
@@ -2103,6 +2161,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<string>("AdmissionsPhone")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("AllowMultiplePrograms")
+                        .HasColumnType("bit");
 
                     b.Property<string>("City")
                         .IsRequired()
@@ -4212,6 +4273,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("ImpersonatorUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -4240,6 +4304,9 @@ namespace MyMassFuture.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ImpersonatorUserId")
+                        .HasFilter("[ImpersonatorUserId] IS NOT NULL");
 
                     b.HasIndex("SessionId");
 
@@ -5077,11 +5144,17 @@ namespace MyMassFuture.Infrastructure.Migrations
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.AuthToken", b =>
                 {
+                    b.HasOne("MyMassFuture.Core.Entities.AppUser", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId");
+
                     b.HasOne("MyMassFuture.Core.Entities.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ActorUser");
 
                     b.Navigation("User");
                 });
@@ -5197,6 +5270,25 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Navigation("Offer");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("MyMassFuture.Core.Entities.ClaimProgram", b =>
+                {
+                    b.HasOne("MyMassFuture.Core.Entities.Claim", "Claim")
+                        .WithMany("ProgramChoices")
+                        .HasForeignKey("ClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MyMassFuture.Core.Entities.Program", "Program")
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Claim");
+
+                    b.Navigation("Program");
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.ConsentRequest", b =>
@@ -5789,11 +5881,17 @@ namespace MyMassFuture.Infrastructure.Migrations
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.RefreshToken", b =>
                 {
+                    b.HasOne("MyMassFuture.Core.Entities.AppUser", "ImpersonatorUser")
+                        .WithMany()
+                        .HasForeignKey("ImpersonatorUserId");
+
                     b.HasOne("MyMassFuture.Core.Entities.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ImpersonatorUser");
 
                     b.Navigation("User");
                 });
@@ -5940,6 +6038,8 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Navigation("Deliveries");
 
                     b.Navigation("Events");
+
+                    b.Navigation("ProgramChoices");
                 });
 
             modelBuilder.Entity("MyMassFuture.Core.Entities.DataSource", b =>

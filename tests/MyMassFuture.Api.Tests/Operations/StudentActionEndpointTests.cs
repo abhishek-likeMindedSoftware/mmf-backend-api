@@ -8,7 +8,7 @@ namespace MyMassFuture.Api.Tests.Operations;
 
 /// <summary>
 /// Who may use the Student 360 claim actions (DHE_CONSOLE_PLAN.md section 8.3): withdraw on behalf is Program Administrator only,
-/// resend confirmation needs a staff operator, and View as student is open to every staff role. Unknown records are 404.
+/// resend confirmation and Impersonate need a staff operator, and View as student is open to every staff role. Unknown records are 404.
 /// </summary>
 public sealed class StudentActionEndpointTests : IClassFixture<AuthApiFactory>
 {
@@ -35,6 +35,41 @@ public sealed class StudentActionEndpointTests : IClassFixture<AuthApiFactory>
         await _factory.SeedAsync(_ => 0);
 
         (await Send($"{Students}/{Guid.NewGuid()}/preview-token", TestTokens.Staff(role))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Staff_operators_impersonate_and_read_only_staff_get_403()
+    {
+        await _factory.SeedAsync(_ => 0);
+        var url = $"{Students}/{Guid.NewGuid()}/impersonation";
+
+        (await Send(url, TestTokens.Staff(RoleConstants.SuperAdministrator))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Send(url, TestTokens.Staff(RoleConstants.ProgramAdministrator))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Send(url, TestTokens.Staff(RoleConstants.OperationsAnalyst))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Send(url, TestTokens.Staff(RoleConstants.ReadOnly))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task The_portal_redeem_is_anonymous_and_refuses_an_unknown_code()
+    {
+        await _factory.SeedAsync(_ => 0);
+
+        var response = await Send("/api/auth/portal/impersonation", token: null, "{\"code\":\"not-a-real-code\"}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(AuthErrorCodes.TokenInvalid);
+    }
+
+    [Fact]
+    public async Task An_impersonation_token_cannot_change_the_password_or_reach_the_console()
+    {
+        await _factory.SeedAsync(_ => 0);
+        var token = TestTokens.Impersonation();
+
+        var password = await Send("/api/auth/change-password", token, "{\"currentPassword\":\"Whatever-1\",\"newPassword\":\"Another-pass-2\"}");
+        password.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await password.Content.ReadAsStringAsync()).Should().Contain(ErrorCodes.ImpersonationNotAllowed);
+        (await Send($"{Students}/{Guid.NewGuid()}/impersonation", token)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -69,6 +104,7 @@ public sealed class StudentActionEndpointTests : IClassFixture<AuthApiFactory>
         var calls = new (string Url, string Body)[]
         {
             ($"{Students}/{id}/preview-token", "{}"), ($"{Students}/{id}/resend-confirmation", Reason), ($"{Claims}/{UnknownClaim}/withdraw", Withdraw),
+            ($"{Students}/{id}/impersonation", "{}"),
         };
 
         foreach (var (url, body) in calls)

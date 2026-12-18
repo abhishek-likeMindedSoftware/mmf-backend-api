@@ -15,6 +15,7 @@ public static class PermissionConstants
     public const string StudentsLink = "students.link";
     public const string StudentsUnlink = "students.unlink";
     public const string StudentsPreview = "students.preview";
+    public const string StudentsImpersonate = "students.impersonate";
     public const string ClaimsWithdrawOnBehalf = "claims.withdrawOnBehalf";
     public const string OffersWithdraw = "offers.withdraw";
     public const string StudentsManage = "students.manage";
@@ -41,6 +42,9 @@ public static class PermissionConstants
     public const string RolesManage = "roles.manage";
     public const string AuditView = "audit.view";
 
+    /// <summary>Seed missing system content (Super Administrator only).</summary>
+    public const string SystemSeed = "system.seed";
+
     public const string DemoOutbox = "demo.outbox";
     public const string DemoReset = "demo.reset";
 
@@ -48,12 +52,12 @@ public static class PermissionConstants
     public static readonly IReadOnlyList<string> All =
     [
         OverviewView, WorkQueueView,
-        StudentsView, StudentsEditContact, StudentsUnlock, StudentsLink, StudentsUnlink, StudentsPreview, ClaimsWithdrawOnBehalf, OffersWithdraw,
+        StudentsView, StudentsEditContact, StudentsUnlock, StudentsLink, StudentsUnlink, StudentsPreview, StudentsImpersonate, ClaimsWithdrawOnBehalf, OffersWithdraw,
         StudentsManage, OffersManage,
         OfferFilesManage, DeliveriesView, DeliveriesResend, DeliveriesAcknowledge, DocumentRequestsManage,
         ContentView, ContentEdit, RulesManage, ProfileTemplatesView, ProfileTemplatesEdit, ProfileLibraryView, ReferenceView, ReferenceEdit,
         ReportsView,
-        UsersManage, RolesManage, AuditView,
+        UsersManage, RolesManage, AuditView, SystemSeed,
         DemoOutbox, DemoReset,
     ];
 }

@@ -56,6 +56,10 @@ public sealed class CorrectionServiceTests : IDisposable
 
         (await _host.Query(db => db.Students.Where(s => s.Id == correction.StudentId).Select(s => s.LastName).SingleAsync()))
             .Should().Be(correction.RequestedValue);
+        var account = await _host.Query(db => db.Students.Where(s => s.Id == correction.StudentId)
+            .Select(s => new { s.User!.LastName, s.User.DisplayName, Shown = s.PreferredName ?? s.FirstName }).SingleAsync());
+        account.LastName.Should().Be(correction.RequestedValue);
+        account.DisplayName.Should().Be($"{account.Shown} {correction.RequestedValue}");
         var item = await _host.Query(db => db.WorkQueueItems.SingleAsync(w => w.Id == correction.WorkQueueItemId));
         item.Status.Should().Be(WorkItemStatus.Resolved);
         item.ResolutionNote.Should().Contain(Note);

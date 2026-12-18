@@ -14,6 +14,9 @@ public interface IInvitationService
 
     Task<ServiceResult<InvitationPreviewDto>> PreviewAsync(InvitationTokenRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Creates the account, links the record and signs the student in.</summary>
+    /// <summary>
+    /// Creates the student's account and signs them in, without linking the record: the portal then sends them to Find your
+    /// record and the identity questions. Errors: AUTH_TOKEN_INVALID, LINK_NO_CANDIDATE, AUTH_EMAIL_TAKEN, AUTH_WEAK_PASSWORD.
+    /// </summary>
     Task<ServiceResult<AuthSession<MeDto>>> AcceptAsync(AcceptInvitationRequest request, CancellationToken cancellationToken);
 }

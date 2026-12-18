@@ -46,6 +46,7 @@ public class EndpointPolicyTests : IClassFixture<ApiFactory>
     [InlineData(PolicyConstants.Staff)]
     [InlineData(PolicyConstants.StaffOperator)]
     [InlineData(PolicyConstants.ProgramAdministrator)]
+    [InlineData(PolicyConstants.SuperAdministrator)]
     [InlineData(PolicyConstants.InstitutionUser)]
     [InlineData(PolicyConstants.DeliveryReader)]
     public async Task Planned_policies_are_registered(string policy)

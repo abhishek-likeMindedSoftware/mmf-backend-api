@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Common;
 using MyMassFuture.Application.Interfaces.Services;
 using MyMassFuture.Application.Models.Deliveries;
+using MyMassFuture.Application.Services.Claims;
 using MyMassFuture.Application.Services.Deliveries;
-using MyMassFuture.Application.Services.WorkItems;
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Infrastructure.Data;
 using MyMassFuture.Infrastructure.Repositories;
@@ -12,48 +12,38 @@ using MyMassFuture.Shared.Enums;
 namespace MyMassFuture.Infrastructure.Seeding;
 
 /// <summary>
-/// The demo claims and their deliveries (06-seed-data.md "Claims and deliveries"): a delivery channel for every participating
-/// college without one (Westfield State by secure file transfer, Bunker Hill by CRM, every other college by REST API), then
-/// 180 claims of linked students who are not personas: 12 Draft, 20 Submitted, 120 Delivered, 25 Acknowledged and 3 Withdrawn.
-/// Salem State gets up to 38 (30 Delivered, 6 Acknowledged by Dana, 2 Failed), Westfield State and Bunker Hill one Failed
-/// each, and every failed delivery has its High DeliveryFailure work item. Payloads are built as the dispatcher builds them.
+/// The demo claims and their deliveries (06-seed-data.md "Claims and deliveries"): an Institution portal channel for every
+/// participating college without one (no college has a real admissions API yet), then 180 claims of linked students who are
+/// not personas: 12 Draft, 140 Delivered, 25 Acknowledged and 3 Withdrawn. Salem State gets up to 38 (32 Delivered and 6
+/// Acknowledged by Dana). A portal delivery cannot fail, so nothing is Queued or Failed. Payloads are built as the
+/// dispatcher builds them.
 /// </summary>
 internal sealed class DeliverySeed
 {
     public const string SalemStateCode = "SSU";
-    public const string SftpCode = "WSU";
-    public const string CrmCode = "BHCC";
 
     public const int SalemStateClaims = 38;
-    public const int SalemStateFailed = 2;
     public const int SalemStateAcknowledged = 6;
-    public const int OtherDelivered = 90;
+    public const int OtherDelivered = 108;
     public const int OtherAcknowledged = 19;
-    public const int OtherQueued = 16;
     public const int OtherWithdrawn = 3;
     public const int OtherDrafts = 12;
 
-    private const int FailedAttempts = 5;
-    private const int ServiceUnavailable = 503;
-    private const int StatusAccepted = 202;
     private const int DraftStep = 2;
     private const int SubmittedStep = 7;
-    private const int BaseDurationMs = 180;
-    private const int DurationSpreadMs = 400;
     private const int SubmittedDaysBackMin = 3;
     private const int SubmittedDaysBackSpread = 25;
-    private const string RestError = "The college answered HTTP 503: The admissions system is busy. Try again later.";
     private const string WithdrawReason = "other_college";
-    private static readonly int[] BackoffMinutes = [1, 5, 15, 60];
+
+    /// <summary>The portal send follows the save at once; a second later keeps the Delivered event after the Submitted one.</summary>
+    private const int SendAfterSaveSeconds = 1;
 
     private readonly MyMassFutureDbContext _db;
-    private readonly IClock _clock;
     private readonly DateTime _now;
 
     public DeliverySeed(MyMassFutureDbContext db, IClock clock)
     {
         _db = db;
-        _clock = clock;
         _now = clock.UtcNow;
     }
 
@@ -84,7 +74,6 @@ internal sealed class DeliverySeed
         var plan = await PlanAsync(term.Id, cancellationToken);
         var students = new DeliveryRepository(_db);
         var claimNumbers = new ClaimRepository(_db);
-        var workItems = new WorkItemFactory(new WorkItemRepository(_db), _clock);
         var offerIds = plan.Select(p => p.Candidate.OfferId).ToList();
         var offers = await _db.Offers
             .Include(o => o.Institution)
@@ -115,15 +104,6 @@ internal sealed class DeliverySeed
 
             switch (outcome)
             {
-                case Outcome.Queued:
-                    break;
-                case Outcome.Failed:
-                    Fail(delivery, channel, submittedAt);
-                    await workItems.AddAsync(
-                        WorkItemType.DeliveryFailure, Priority.High,
-                        WorkItemFactory.DeliveryFailedSummary(claim.ClaimNumber, offer.Institution.ShortName, FailedAttempts, delivery.LastError),
-                        claim.StudentId, WorkItemFactory.DeliveryEntity, delivery.Id, cancellationToken);
-                    break;
                 case Outcome.Delivered:
                     Deliver(claim, delivery, submittedAt);
                     break;
@@ -207,12 +187,12 @@ internal sealed class DeliverySeed
 
     // ---------- channels and people ----------
 
-    /// <summary>The active channel of every participating college, adding one where there is none.</summary>
+    /// <summary>The active channel of every participating college, adding an Institution portal channel where there is none.</summary>
     private async Task<Dictionary<Guid, InstitutionChannel>> AddChannelsAsync(CancellationToken cancellationToken)
     {
         var colleges = await _db.Institutions
             .Where(i => i.IsParticipating)
-            .Select(i => new { i.Id, i.Code, i.Slug, Channel = i.Channels.FirstOrDefault(c => c.IsActive) })
+            .Select(i => new { i.Id, Channel = i.Channels.FirstOrDefault(c => c.IsActive) })
             .ToListAsync(cancellationToken);
 
         var result = new Dictionary<Guid, InstitutionChannel>();
@@ -224,23 +204,10 @@ internal sealed class DeliverySeed
                 continue;
             }
 
-            var type = college.Code switch
-            {
-                SftpCode => ChannelType.Sftp,
-                CrmCode => ChannelType.Crm,
-                _ => ChannelType.RestApi,
-            };
             var channel = new InstitutionChannel
             {
                 InstitutionId = college.Id,
-                ChannelType = type,
-                EndpointUrl = type switch
-                {
-                    ChannelType.Sftp => $"sftp://transfer.{college.Slug}.example.edu/inbound/mymassfuture",
-                    ChannelType.Crm => $"https://crm.{college.Slug}.example.edu/api/admissions",
-                    _ => $"https://admissions.{college.Slug}.example.edu/api/enrollment-intents",
-                },
-                SecretName = $"{college.Code.ToLowerInvariant()}-delivery-key",
+                ChannelType = ChannelType.Portal,
                 PayloadVersion = DeliveryPayload.Version,
                 IsActive = true,
             };
@@ -266,12 +233,12 @@ internal sealed class DeliverySeed
 
     // ---------- the plan ----------
 
-    private enum Outcome { Draft, Queued, Failed, Delivered, Acknowledged, Withdrawn }
+    private enum Outcome { Draft, Delivered, Acknowledged, Withdrawn }
 
     private sealed record Candidate(
         Guid OfferId, Guid StudentId, string Sasid, string InstitutionCode, string? Language, string? Email, string? MobilePhone, bool SmsOptIn);
 
-    /// <summary>One claimable offer per student, Salem State first, then one failure each at Westfield State and Bunker Hill, then the other colleges in turn.</summary>
+    /// <summary>One claimable offer per student, Salem State first, then the other colleges in turn.</summary>
     private async Task<List<(Candidate Candidate, Outcome Outcome)>> PlanAsync(Guid termId, CancellationToken cancellationToken)
     {
         List<string> personas = [StudentSeed.MayaSasid, StudentSeed.JordanSasid, StudentSeed.LinSasid];
@@ -297,28 +264,17 @@ internal sealed class DeliverySeed
         var salem = 0;
         foreach (var candidate in Free(SalemStateCode).Take(SalemStateClaims).ToList())
         {
-            Take(candidate, salem < SalemStateFailed ? Outcome.Failed
-                : salem < SalemStateFailed + SalemStateAcknowledged ? Outcome.Acknowledged
-                : Outcome.Delivered);
+            Take(candidate, salem < SalemStateAcknowledged ? Outcome.Acknowledged : Outcome.Delivered);
             salem++;
-        }
-
-        foreach (var code in new[] { SftpCode, CrmCode })
-        {
-            if (Free(code).FirstOrDefault() is { } candidate)
-            {
-                Take(candidate, Outcome.Failed);
-            }
         }
 
         var outcomes = Enumerable.Repeat(Outcome.Delivered, OtherDelivered)
             .Concat(Enumerable.Repeat(Outcome.Acknowledged, OtherAcknowledged))
-            .Concat(Enumerable.Repeat(Outcome.Queued, OtherQueued))
             .Concat(Enumerable.Repeat(Outcome.Withdrawn, OtherWithdrawn))
             .Concat(Enumerable.Repeat(Outcome.Draft, OtherDrafts))
             .ToList();
         var queues = candidates
-            .Where(c => c.InstitutionCode is not (SalemStateCode or SftpCode or CrmCode))
+            .Where(c => c.InstitutionCode != SalemStateCode)
             .GroupBy(c => c.InstitutionCode)
             .Select(g => new Queue<Candidate>(g))
             .ToList();
@@ -397,6 +353,7 @@ internal sealed class DeliverySeed
                 claim.Term.Code,
                 claim.Institution.Code,
                 claim.Program?.Code,
+                ClaimPrograms.Chosen(claim).Select(p => p.Code).ToList(),
                 DeliveryPayload.Student(student, claim.ContactEmail, claim.ContactMobilePhone),
                 claim.HousingInterest,
                 claim.CommunicationLanguage,
@@ -410,35 +367,29 @@ internal sealed class DeliverySeed
         return delivery;
     }
 
-    private void Deliver(Claim claim, Delivery delivery, DateTime submittedAt)
+    /// <summary>The one attempt of a portal send, as the dispatcher records it: right after the save, no HTTP status, no transfer time.</summary>
+    private void Deliver(Claim claim, Delivery delivery, DateTime savedAt)
     {
-        var at = submittedAt.AddMinutes(1);
-        AddAttempt(delivery, 1, at, succeeded: true, httpStatus: StatusAccepted, error: null);
+        var at = savedAt.AddSeconds(SendAfterSaveSeconds);
+        var attempt = new DeliveryAttempt
+        {
+            Delivery = delivery,
+            AttemptNumber = 1,
+            AttemptedAt = at,
+            Succeeded = true,
+            TriggeredBy = DeliveryDispatcher.SystemTrigger,
+        };
+        delivery.Attempts.Add(attempt);
+        delivery.AttemptCount = 1;
+        delivery.LastAttemptAt = at;
         delivery.Status = DeliveryStatus.Delivered;
+        _db.DeliveryAttempts.Add(attempt);
+
         if (delivery.Action == DeliveryAction.Claim)
         {
             claim.Status = ClaimStatus.Delivered;
             AddEvent(claim, ClaimEventType.Delivered, $"Your claim was sent to {claim.Institution.ShortName}.", ActorType.System, at);
         }
-    }
-
-    private void Fail(Delivery delivery, InstitutionChannel channel, DateTime submittedAt)
-    {
-        var rest = channel.ChannelType == ChannelType.RestApi;
-        var error = rest ? RestError : $"{channel.ChannelType} delivery is not available yet. Send the record by another route and acknowledge it.";
-        var at = submittedAt;
-        for (var attempt = 1; attempt <= FailedAttempts; attempt++)
-        {
-            AddAttempt(delivery, attempt, at, succeeded: false, httpStatus: rest ? ServiceUnavailable : null, error);
-            if (attempt < FailedAttempts)
-            {
-                at = at.AddMinutes(BackoffMinutes[Math.Min(attempt, BackoffMinutes.Length) - 1]);
-            }
-        }
-
-        delivery.Status = DeliveryStatus.Failed;
-        delivery.LastError = error;
-        delivery.NextAttemptAt = null;
     }
 
     private void Acknowledge(Claim claim, Delivery delivery, string? userName, DateTime at)
@@ -463,25 +414,6 @@ internal sealed class DeliverySeed
 
         var withdrawal = NewDelivery(claim, channel, DeliveryAction.Withdraw, student);
         Deliver(claim, withdrawal, at);
-    }
-
-    private void AddAttempt(Delivery delivery, int number, DateTime at, bool succeeded, int? httpStatus, string? error)
-    {
-        var attempt = new DeliveryAttempt
-        {
-            Delivery = delivery,
-            AttemptNumber = number,
-            AttemptedAt = at,
-            Succeeded = succeeded,
-            HttpStatus = httpStatus,
-            Error = error,
-            DurationMs = BaseDurationMs + (number * 37 % DurationSpreadMs),
-            TriggeredBy = DeliveryDispatcher.SystemTrigger,
-        };
-        delivery.Attempts.Add(attempt);
-        delivery.AttemptCount = number;
-        delivery.LastAttemptAt = at;
-        _db.DeliveryAttempts.Add(attempt);
     }
 
     private void AddEvent(Claim claim, ClaimEventType type, string summary, ActorType actor, DateTime at)

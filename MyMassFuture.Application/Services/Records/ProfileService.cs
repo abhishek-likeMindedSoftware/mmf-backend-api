@@ -31,14 +31,17 @@ public sealed class ProfileService : IProfileService
     ];
 
     private readonly IRecordsRepository _records;
+    private readonly IAccountRepository _accounts;
     private readonly WorkItemFactory _workItems;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IClock _clock;
 
-    public ProfileService(IRecordsRepository records, WorkItemFactory workItems, IUnitOfWork unitOfWork, ICurrentUser currentUser, IClock clock)
+    public ProfileService(
+        IRecordsRepository records, IAccountRepository accounts, WorkItemFactory workItems, IUnitOfWork unitOfWork, ICurrentUser currentUser, IClock clock)
     {
         _records = records;
+        _accounts = accounts;
         _workItems = workItems;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
@@ -75,6 +78,7 @@ public sealed class ProfileService : IProfileService
 
         // The contact form always sends the preferred name and the mobile number: an empty one clears it.
         student.PreferredName = string.IsNullOrWhiteSpace(request.PreferredName) ? null : request.PreferredName.Trim()[..Math.Min(60, request.PreferredName.Trim().Length)];
+        await StudentAccountName.SyncAsync(student, _accounts, cancellationToken);
         if (request.Email is not null) student.Email = request.Email.Trim();
         student.MobilePhone = phone;
         if (phone is null) student.SmsOptIn = false;

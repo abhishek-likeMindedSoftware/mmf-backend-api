@@ -232,15 +232,12 @@ public sealed class ConsoleClaimService : IConsoleClaimService
             await CollegeAnswersAsync(claim, college, cancellationToken),
             await ProfileAnswersAsync(claim, college, cancellationToken),
             claim.Acknowledgments.OrderBy(a => a.AcceptedAt)
-                .Select(a => new ConsoleClaimAcknowledgmentDto(Merge(a.AcknowledgmentTemplate.Text, claim), a.TemplateVersion, a.AcceptedAt)).ToList(),
+                .Select(a => new ConsoleClaimAcknowledgmentDto(AgreementText.Merge(a.AcknowledgmentTemplate.Text, claim, student, claim.Institution.ShortName), a.TemplateVersion, a.AcceptedAt)).ToList(),
             events.Select(e => new ConsoleClaimEventDto(e.EventType, Describe(e, claim), e.ActorType, e.OccurredAt)).ToList(),
             claim.Deliveries.OrderBy(d => d.CreatedAt)
-                .Select(d => new ConsoleClaimDeliveryDto(d.Id, d.Action, d.Status, d.AttemptCount, d.LastAttemptAt, d.CreatedAt)).ToList());
+                .Select(d => new ConsoleClaimDeliveryDto(d.Id, d.Action, d.Status, d.AttemptCount, d.LastAttemptAt, d.CreatedAt)).ToList(),
+            ClaimPrograms.Chosen(claim).Select(p => p.Name).ToList());
     }
-
-    /// <summary>The agreement wording as the student saw it: the college and term filled in.</summary>
-    private static string Merge(string text, Claim claim) =>
-        text.Replace("{{institution}}", claim.Institution.ShortName, StringComparison.Ordinal).Replace("{{term}}", claim.Term.Name, StringComparison.Ordinal);
 
     /// <summary>The timeline as staff and colleges read it: the stored summaries speak to the student ("You claimed..."), so the known ones are restated.</summary>
     private static string Describe(ClaimEvent e, Claim claim)

@@ -13,6 +13,10 @@ public static class ErrorCodes
     /// <summary>A resolution note that is missing or outside its length limits.</summary>
     public const string NoteRequired = "NOTE_REQUIRED";
     public const string PreviewReadOnly = "PREVIEW_READ_ONLY";
+    /// <summary>Only the student can do this (claim, withdraw, change selection, change password); refused while staff impersonate.</summary>
+    public const string ImpersonationNotAllowed = "IMPERSONATION_NOT_ALLOWED";
+    /// <summary>The student's account cannot be impersonated: not linked, turned off or email not confirmed.</summary>
+    public const string ImpersonationUnavailable = "IMPERSONATION_UNAVAILABLE";
     public const string OfferNotFound = "OFFER_NOT_FOUND";
     public const string OfferNotClaimable = "OFFER_NOT_CLAIMABLE";
     public const string ClaimDraftExists = "CLAIM_DRAFT_EXISTS";
@@ -21,6 +25,7 @@ public static class ErrorCodes
     public const string ClaimChangeDeadlinePassed = "CLAIM_CHANGE_DEADLINE_PASSED";
     public const string ClaimChangeNotAllowed = "CLAIM_CHANGE_NOT_ALLOWED";
     public const string ClaimHousingNotAvailable = "CLAIM_HOUSING_NOT_AVAILABLE";
+    public const string ClaimOneProgramOnly = "CLAIM_ONE_PROGRAM_ONLY";
     public const string ClaimNotAcknowledgeable = "CLAIM_NOT_ACKNOWLEDGEABLE";
     public const string GuardianInviteExists = "GUARDIAN_INVITE_EXISTS";
     public const string GuardianNotAvailable = "GUARDIAN_NOT_AVAILABLE";

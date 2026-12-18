@@ -11,12 +11,12 @@ public static class ActorIdentity
 {
     public const string SystemActorId = "system";
 
-    /// <summary>A preview token acts for a student but is used by a staff member, so it is Staff.</summary>
-    public static ActorType TypeFor(IReadOnlyCollection<string> roles, bool isPreview)
+    /// <summary>A preview or impersonation token acts for a student but is used by a staff member, so it is Staff.</summary>
+    public static ActorType TypeFor(IReadOnlyCollection<string> roles, bool usedByStaff)
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        if (isPreview || RoleConstants.StaffRoles.Any(roles.Contains))
+        if (usedByStaff || RoleConstants.StaffRoles.Any(roles.Contains))
         {
             return ActorType.Staff;
         }

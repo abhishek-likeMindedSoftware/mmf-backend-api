@@ -26,7 +26,7 @@ internal static class ClaimConfirmationEmail
         {
             [EmailMergeFields.PreferredName] = student.PreferredName ?? student.FirstName,
             [EmailMergeFields.Institution] = claim.Institution.Name,
-            [EmailMergeFields.Program] = claim.Program?.Name ?? UndecidedProgram,
+            [EmailMergeFields.Program] = ClaimPrograms.Names(claim) ?? UndecidedProgram,
             [EmailMergeFields.ClaimNumber] = claim.ClaimNumber,
             [EmailMergeFields.PortalLink] = $"{portalUrl.TrimEnd('/')}/portal/claim/{claim.ClaimNumber}/confirmation?{EmailLinkQuery}",
             [EmailMergeFields.Deadline] = claim.Term.ClaimDeadlineAt.ToString(DateFormat, CultureInfo.InvariantCulture),

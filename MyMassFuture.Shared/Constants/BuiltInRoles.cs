@@ -25,7 +25,7 @@ public static class BuiltInRoles
     private static readonly string[] Operators =
     [
         .. StaffReaders,
-        P.WorkQueueView, P.StudentsEditContact, P.StudentsUnlock, P.StudentsLink, P.OfferFilesManage,
+        P.WorkQueueView, P.StudentsEditContact, P.StudentsUnlock, P.StudentsLink, P.StudentsImpersonate, P.OfferFilesManage,
         P.DeliveriesResend, P.DocumentRequestsManage, P.DemoOutbox,
     ];
 
@@ -35,7 +35,7 @@ public static class BuiltInRoles
         new(RoleConstants.SuperAdministrator, "Everything, including users and roles. Cannot be changed.",
             RoleAudience.Staff, P.All, IsLocked: true),
         new(RoleConstants.ProgramAdministrator, "Runs the program: settings, rules, content, users and every operation.",
-            RoleAudience.Staff, P.All.Where(p => p is not (P.RolesManage or P.DeliveriesAcknowledge)).ToArray(), IsLocked: false),
+            RoleAudience.Staff, P.All.Where(p => p is not (P.RolesManage or P.SystemSeed or P.DeliveriesAcknowledge)).ToArray(), IsLocked: false),
         new(RoleConstants.OperationsAnalyst, "Works the queue, students, offer files and deliveries.",
             RoleAudience.Staff, InCatalogOrder(Operators), IsLocked: false),
         new(RoleConstants.ReadOnly, "Sees the program without changing anything.",

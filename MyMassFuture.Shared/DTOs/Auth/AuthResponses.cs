@@ -22,7 +22,14 @@ public sealed record MeDto(
     bool EmailVerified,
     MeStudentDto? Student,
     MeGuardianDto? Guardian,
-    bool IsPreview);
+    bool IsPreview,
+    MeImpersonationDto? Impersonation = null);
+
+/// <summary>
+/// Set when a DHE staff user is signed in to the portal as the student ("Impersonate"): the portal shows a banner with
+/// the staff user's name and when the session ends, and turns off what only the student may do.
+/// </summary>
+public sealed record MeImpersonationDto(string StaffName, DateTime EndsAt);
 
 /// <summary>
 /// The student side of <see cref="MeDto"/>. Before linking, <see cref="StudentId"/> and the record fields are null and

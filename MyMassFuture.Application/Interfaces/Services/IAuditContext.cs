@@ -32,8 +32,11 @@ public interface IAuditContext
     void Clear();
 }
 
-/// <summary>The actor of a save made for an account on an anonymous endpoint.</summary>
-public sealed record AuditActor(ActorType ActorType, string ActorId, Guid? UserId);
+/// <summary>
+/// The actor of a save made for an account on an anonymous endpoint. <see cref="ImpersonatedUserId"/> is the student's
+/// account when the actor is a staff user starting or renewing an impersonation session.
+/// </summary>
+public sealed record AuditActor(ActorType ActorType, string ActorId, Guid? UserId, Guid? ImpersonatedUserId = null);
 
 /// <summary>An explicit audit entry waiting to be saved.</summary>
 public sealed record AuditActionEntry(string Action, string EntityName, Guid EntityId, string? FieldName, string? OldValue, string? NewValue);

@@ -21,7 +21,8 @@ public interface IDeliveryDispatcher
     /// <summary>
     /// Sends one attempt of a saved delivery now and saves the outcome in one transaction: the attempt row, the delivery's
     /// status, and on the first success the claim's Delivered status with its Delivered event. After the last allowed
-    /// attempt fails, a High DeliveryFailure work item. <paramref name="resendReason"/> is the staff reason of a Resend
+    /// attempt fails, a High DeliveryFailure work item. On a Portal channel nothing is sent: the attempt succeeds at once
+    /// and the record waits in the college's console. <paramref name="resendReason"/> is the staff reason of a Resend
     /// (audited), null for the send that follows a submit or withdraw. Returns true when the college accepted the record.
     /// </summary>
     Task<bool> SendAsync(Guid deliveryId, string? resendReason, CancellationToken cancellationToken);

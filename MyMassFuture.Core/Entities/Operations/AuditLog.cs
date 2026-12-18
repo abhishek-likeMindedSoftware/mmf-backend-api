@@ -16,8 +16,11 @@ public class AuditLog : BaseEntity
     /// <summary><c>student:{id}</c>, <c>guardian:{id}</c>, <c>staff:{userName}</c>, <c>institution:{userName}</c> or <c>system</c>, as it was at the time.</summary>
     public string ActorId { get; set; } = string.Empty;
 
-    /// <summary>The AppUser behind the action (the staff user for a preview token); null for the system.</summary>
+    /// <summary>The AppUser behind the action (the staff user for a preview or impersonation token); null for the system.</summary>
     public Guid? ActorUserId { get; set; }
+
+    /// <summary>The student's AppUser when the staff user in <see cref="ActorUserId"/> was impersonating them; null otherwise.</summary>
+    public Guid? ImpersonatedUserId { get; set; }
 
     /// <summary><c>Student.Updated</c>, <c>Claim.Submitted</c>, <c>Link.Locked</c>, <c>Staff.Unlock</c>.</summary>
     public string Action { get; set; } = string.Empty;

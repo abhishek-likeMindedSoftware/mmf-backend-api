@@ -23,11 +23,10 @@ public sealed class InvitationService : IInvitationService
     public const int MaxPerSend = 100;
     public const int MaxImportRows = 5000;
     public const long MaxImportBytes = ImportFile.MaxBytes;
-    public const int MaxDateOfBirthAttempts = 5;
 
     public const string AuditInvited = "Staff.InviteStudent";
     public const string AuditImported = "Staff.ImportContacts";
-    public const string AuditAccepted = "Student.LinkedByInvitation";
+    public const string AuditAccepted = "Student.InvitationAccepted";
 
     private const int EmailMax = 150;
     private const int PhoneMax = 20;
@@ -213,18 +212,12 @@ public sealed class InvitationService : IInvitationService
         var invitation = await FindUsableAsync(request.Token, cancellationToken);
         if (invitation is null) return Expired<AuthSession<MeDto>>();
 
+        // The invitation only creates the account. The record is linked later, when the student finds it and answers the
+        // identity questions (LinkingService), so an invitation for a record that can no longer be linked is refused here.
         var student = invitation.Student;
         if (student.UserId is not null || student.LinkStatus != LinkStatus.NotLinked || !student.IsActive)
         {
             return ServiceResult<AuthSession<MeDto>>.Conflict(LinkErrorCodes.NoCandidate, "This record cannot be linked online. Contact DHE for help.");
-        }
-
-        if (request.DateOfBirth != student.DateOfBirth)
-        {
-            invitation.FailedAttempts++;
-            if (invitation.FailedAttempts >= MaxDateOfBirthAttempts) invitation.RevokedAt = _clock.UtcNow;
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-            return ServiceResult<AuthSession<MeDto>>.Invalid(LinkErrorCodes.DateOfBirthMismatch, "That date of birth does not match our record.");
         }
 
         var email = AccountRules.NormalizeEmail(invitation.Email);
@@ -248,21 +241,19 @@ public sealed class InvitationService : IInvitationService
         var user = AppUserFactory.Create(profile, request.Password, [role], _passwordHasher, now);
         user.LastLoginAt = now;
         _accounts.AddUser(user);
-
-        student.UserId = user.Id;
-        student.LinkStatus = LinkStatus.LinkedByVerification;
-        student.LinkedAt = now;
         invitation.AcceptedAt = now;
 
-        var scope = new AccountScope(student.Id, null);
+        // Signed in with no student in scope: the portal sends the account to Find your record until it is linked.
+        var scope = new AccountScope(null, null);
         _sessions.ActAs(user, [RoleConstants.Student], scope);
         var tokens = await _sessions.IssueAsync(user, AppNames.Portal, Guid.NewGuid(), scope, cancellationToken);
         _auditContext.AddAction(AuditAccepted, nameof(Student), student.Id);
+        _auditContext.AddAction(AuthAuditActions.SignedIn, nameof(AppUser), user.Id, newValue: AppNames.Portal);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var session = await _sessions.CompleteAsync<MeDto>(user, AppNames.Portal, tokens, cancellationToken)
-            ?? throw new InvalidOperationException($"Account {user.Id} could not be read back after linking.");
-        return ServiceResult<AuthSession<MeDto>>.Ok(session, "Your record is linked.");
+            ?? throw new InvalidOperationException($"Account {user.Id} could not be read back after accepting an invitation.");
+        return ServiceResult<AuthSession<MeDto>>.Ok(session, "Your account is ready. Next, find your record.");
     }
 
     private async Task<StudentInvitation?> FindUsableAsync(string token, CancellationToken cancellationToken)

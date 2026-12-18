@@ -70,7 +70,11 @@ public enum ActorType { Student, Guardian, Staff, Institution, System }
 
 // ---------- 6. Delivery to institutions ----------
 
-public enum ChannelType { RestApi, Sftp, Crm }
+/// <summary>
+/// How a college receives its records. <see cref="Portal"/> is the college's own view of the DHE Console: nothing is sent
+/// anywhere, so a record is Delivered as soon as it is saved and waits there for the college to acknowledge it.
+/// </summary>
+public enum ChannelType { RestApi, Sftp, Crm, Portal }
 
 public enum DeliveryStatus { Queued, Sent, Delivered, Failed, Acknowledged }
 
@@ -137,7 +141,11 @@ public enum WorkItemStatus { New, InProgress, Resolved }
 
 // ---------- 11. Accounts and access ----------
 
-public enum AuthTokenPurpose { EmailVerification, PasswordReset }
+/// <summary>
+/// What an <c>AuthToken</c> is for. ImpersonationHandoff: the single-use code that moves a staff "Impersonate" from
+/// the console to the portal (MASTER_PLAN.md section 5.2).
+/// </summary>
+public enum AuthTokenPurpose { EmailVerification, PasswordReset, ImpersonationHandoff }
 
 // ---------- 12. Profile templates ----------
 

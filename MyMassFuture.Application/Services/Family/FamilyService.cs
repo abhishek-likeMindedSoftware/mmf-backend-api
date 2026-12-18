@@ -236,8 +236,8 @@ public sealed class FamilyService : IFamilyService
         var status = consent.Status == ConsentRequestStatus.Granted ? "Given" : consent.Status.ToString();
         if (consent.Status == ConsentRequestStatus.Requested && consent.ExpiresAt < _clock.UtcNow) status = "Expired";
         return new FamilyConsentDto(
-            claim.ClaimNumber, $"{student.FirstName} {student.LastName}", claim.Institution.Name, claim.Program?.Name, claim.Term.Name,
-            new FamilyConsentTextDto(consent.ConsentTemplate.Code, consent.TemplateVersion, consent.ConsentTemplate.Text.Replace("{{institution}}", claim.Institution.Name, StringComparison.Ordinal)),
+            claim.ClaimNumber, $"{student.FirstName} {student.LastName}", claim.Institution.Name, ClaimPrograms.Names(claim), claim.Term.Name,
+            new FamilyConsentTextDto(consent.ConsentTemplate.Code, consent.TemplateVersion, AgreementText.Merge(consent.ConsentTemplate.Text, claim, student, claim.Institution.Name)),
             status, consent.Status == ConsentRequestStatus.Granted ? consent.RespondedAt : null);
     }
 

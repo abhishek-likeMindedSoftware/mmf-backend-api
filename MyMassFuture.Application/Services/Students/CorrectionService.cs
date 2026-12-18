@@ -53,6 +53,7 @@ public sealed class CorrectionService : ICorrectionService
     private readonly ICorrectionRepository _corrections;
     private readonly IStudentRepository _students;
     private readonly IRecordsRepository _records;
+    private readonly IAccountRepository _accounts;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IAuditContext _auditContext;
@@ -64,6 +65,7 @@ public sealed class CorrectionService : ICorrectionService
         ICorrectionRepository corrections,
         IStudentRepository students,
         IRecordsRepository records,
+        IAccountRepository accounts,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
         IAuditContext auditContext,
@@ -74,6 +76,7 @@ public sealed class CorrectionService : ICorrectionService
         _corrections = corrections;
         _students = students;
         _records = records;
+        _accounts = accounts;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _auditContext = auditContext;
@@ -188,6 +191,12 @@ public sealed class CorrectionService : ICorrectionService
             if (StudentCorrections.Apply(student, correction.FieldName, correction.RequestedValue, highSchoolId, _clock.EasternToday) is { } problem)
             {
                 return ServiceResult<CorrectionDto>.Invalid(CorrectionErrorCodes.ValueInvalid, problem);
+            }
+
+            // The sign-in account carries the legal first and last name too.
+            if (correction.FieldName is StudentCorrections.FirstName or StudentCorrections.LastName)
+            {
+                await StudentAccountName.SyncAsync(student, _accounts, cancellationToken);
             }
         }
 

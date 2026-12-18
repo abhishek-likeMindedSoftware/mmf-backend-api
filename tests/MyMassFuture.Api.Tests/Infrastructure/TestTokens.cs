@@ -55,4 +55,14 @@ public static class TestTokens
             [MmfClaimTypes.Scope] = TokenScopes.Preview,
             [MmfClaimTypes.Actor] = "luis.ortega@example.org",
         });
+
+    /// <summary>A staff "Impersonate" token: the student's account as <c>sub</c>, the staff user as <c>act</c> and <c>impersonator_id</c>.</summary>
+    public static string Impersonation(Guid? studentId = null) =>
+        Create(AppNames.Portal, [RoleConstants.Student], new Dictionary<string, string>
+        {
+            [MmfClaimTypes.StudentId] = (studentId ?? Guid.NewGuid()).ToString(),
+            [MmfClaimTypes.Scope] = TokenScopes.Impersonation,
+            [MmfClaimTypes.Actor] = "luis.ortega",
+            [MmfClaimTypes.ImpersonatorId] = Guid.NewGuid().ToString(),
+        });
 }

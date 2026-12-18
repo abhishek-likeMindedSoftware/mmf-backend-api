@@ -54,6 +54,7 @@ internal sealed partial class InstitutionSet : ReferenceSet<Institution, Institu
         Latitude = i.Latitude,
         Longitude = i.Longitude,
         HousingAvailable = i.HousingAvailable,
+        AllowMultiplePrograms = i.AllowMultiplePrograms,
         IsParticipating = i.IsParticipating,
         IsActive = i.IsActive,
         WebsiteUrl = i.WebsiteUrl,
@@ -133,6 +134,7 @@ internal sealed partial class InstitutionSet : ReferenceSet<Institution, Institu
         entity.Latitude = item.Latitude;
         entity.Longitude = item.Longitude;
         entity.HousingAvailable = item.HousingAvailable;
+        entity.AllowMultiplePrograms = item.AllowMultiplePrograms;
         entity.IsParticipating = item.IsParticipating;
         entity.IsActive = item.IsActive;
         entity.WebsiteUrl = Clean(item.WebsiteUrl);
@@ -206,7 +208,7 @@ internal sealed class ProgramSet : ReferenceSet<Program, ProgramRefDto>
         }
 
         if (!isNew && entity.IsActive && !item.IsActive &&
-            await context.Query.CountAsync(context.Data.Query<Claim>().Where(ActiveClaims.Only).Where(c => c.ProgramId == entity.Id), cancellationToken) > 0)
+            await context.Query.CountAsync(context.Data.Query<Claim>().Where(ActiveClaims.Only).Where(c => c.ProgramId == entity.Id || c.ProgramChoices.Any(p => p.ProgramId == entity.Id)), cancellationToken) > 0)
         {
             return InUse("Students have claimed a spot in this program. It stays active until those claims are withdrawn.");
         }
@@ -606,9 +608,11 @@ internal sealed class ChannelSet : ReferenceSet<InstitutionChannel, ChannelDto>
             return Field("institutionCode", "The college cannot change. Add a channel for the other college instead.");
         }
 
-        var endpoint = Clean(item.EndpointUrl);
+        // The college portal sends nothing anywhere, so it has no address and no secret.
+        var portal = item.ChannelType == ChannelType.Portal;
+        var endpoint = portal ? null : Clean(item.EndpointUrl);
         var scheme = item.ChannelType == ChannelType.Sftp ? Sftp : Https;
-        if (endpoint is null || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != scheme)
+        if (!portal && (endpoint is null || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != scheme))
         {
             return Field("endpointUrl", $"Enter the full {scheme}:// address.");
         }
@@ -621,7 +625,7 @@ internal sealed class ChannelSet : ReferenceSet<InstitutionChannel, ChannelDto>
         entity.InstitutionId = institutionId.Value;
         entity.ChannelType = item.ChannelType;
         entity.EndpointUrl = endpoint;
-        entity.SecretName = Clean(item.SecretName);
+        entity.SecretName = portal ? null : Clean(item.SecretName);
         entity.PayloadVersion = item.PayloadVersion.Trim();
         entity.IsActive = item.IsActive;
         return null;

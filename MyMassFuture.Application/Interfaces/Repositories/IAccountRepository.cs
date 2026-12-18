@@ -59,6 +59,12 @@ public interface IAccountRepository
     /// <summary>The account's refresh tokens that are not revoked; only those of one session when <paramref name="sessionId"/> is set.</summary>
     Task<IReadOnlyList<RefreshToken>> FindActiveRefreshTokensAsync(Guid userId, Guid? sessionId, CancellationToken cancellationToken);
 
+    /// <summary>The impersonation refresh tokens a staff user started that are not revoked (to end them at console sign-out).</summary>
+    Task<IReadOnlyList<RefreshToken>> FindActiveImpersonationTokensAsync(Guid impersonatorUserId, CancellationToken cancellationToken);
+
+    /// <summary>The staff user and end time of the account's impersonation session, or null when it is not one.</summary>
+    Task<ImpersonationView?> GetImpersonationAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken);
+
     /// <summary>The verification or reset token with its account and roles, by hash.</summary>
     Task<AuthToken?> FindAuthTokenAsync(string tokenHash, AuthTokenPurpose purpose, CancellationToken cancellationToken);
 

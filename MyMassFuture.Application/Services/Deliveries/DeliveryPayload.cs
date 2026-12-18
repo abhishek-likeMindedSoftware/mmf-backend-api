@@ -117,6 +117,7 @@ public sealed record DeliveryPayloadModel(
     string Term,
     string InstitutionCode,
     string? ProgramCode,
+    IReadOnlyList<string> ProgramCodes,
     DeliveryPayloadStudent Student,
     HousingInterest? HousingInterest,
     string? CommunicationLanguage,
