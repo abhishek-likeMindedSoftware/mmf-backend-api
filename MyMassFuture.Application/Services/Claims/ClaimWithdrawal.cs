@@ -1,6 +1,7 @@
 using MyMassFuture.Core.Entities;
 using MyMassFuture.Core.Models;
 using MyMassFuture.Shared.Constants;
+using MyMassFuture.Shared.DTOs.Claims;
 using MyMassFuture.Shared.Enums;
 
 namespace MyMassFuture.Application.Services.Claims;
@@ -24,6 +25,21 @@ internal static class ClaimWithdrawal
         return nowUtc > DeadlineOf(claim.Term)
             ? ServiceResult.Invalid(ErrorCodes.ClaimChangeDeadlinePassed, "The deadline to change the selection has passed.")
             : null;
+    }
+
+    /// <summary>
+    /// What the student can do with a submitted claim right now, so the portal shows only the actions that will work (the withdraw
+    /// and change calls check the same rules again). Null for a draft or a withdrawn claim. Needs the claim's term loaded.
+    /// </summary>
+    public static ClaimChangeOptionsDto? Options(Claim claim, ProgramSetting settings, DateTime nowUtc)
+    {
+        if (!ClaimTracker.IsActive(claim)) return null;
+        var deadline = DeadlineOf(claim.Term);
+        var open = nowUtc <= deadline;
+        var canWithdraw = open && settings.AllowWithdrawal;
+        var canChange = open && settings.AllowChangeSelection;
+        var reason = !open ? ErrorCodes.ClaimChangeDeadlinePassed : canWithdraw || canChange ? null : ErrorCodes.ClaimChangeNotAllowed;
+        return new ClaimChangeOptionsDto(canWithdraw, canChange, settings.AllowClaimAfterWithdrawal, deadline, reason);
     }
 
     /// <summary>Withdraws the claim and frees its offer (Available while the window is open, otherwise Expired). Needs the claim's offer and term loaded.</summary>

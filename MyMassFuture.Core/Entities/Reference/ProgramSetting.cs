@@ -3,7 +3,11 @@ namespace MyMassFuture.Core.Entities;
 /// <summary>The program's settings: a single row, changed in the console with a reason.</summary>
 public class ProgramSetting : BaseEntity
 {
-    public int MaxActiveClaims { get; set; } = 1;
+    /// <summary>
+    /// How many claims a student can hold at once (Submitted, Delivered or Acknowledged): 1 is "Only one", a higher number is a
+    /// custom limit, and null is "Many" (no limit). A student still has at most one claim in progress (Draft) at a time.
+    /// </summary>
+    public int? MaxActiveClaims { get; set; } = 1;
     public bool AllowChangeSelection { get; set; } = true;
 
     /// <summary>Students can withdraw a submitted claim themselves, until the change-selection deadline.</summary>

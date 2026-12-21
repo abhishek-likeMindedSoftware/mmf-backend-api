@@ -18,8 +18,11 @@ public interface IOfferRepository
 
     void AddAction(OfferStudentAction action);
 
-    /// <summary>The student's Submitted, Delivered or Acknowledged claim, if any.</summary>
-    Task<Claim?> GetActiveClaimAsync(Guid studentId, CancellationToken cancellationToken);
+    /// <summary>The student's Submitted, Delivered and Acknowledged claims, with their colleges. Not tracked.</summary>
+    Task<IReadOnlyList<Claim>> GetActiveClaimsAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>Program Settings "Active claims per student" (null is no limit); the default before the settings are first saved.</summary>
+    Task<int?> GetMaxActiveClaimsAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// The "Students can claim again after withdrawing" setting (true before the settings are first saved), whether the student has a

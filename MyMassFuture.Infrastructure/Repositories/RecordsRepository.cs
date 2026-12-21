@@ -37,6 +37,11 @@ public sealed class RecordsRepository : IRecordsRepository
             .Where(c => c.StudentId == studentId && c.Status == ClaimStatus.Withdrawn)
             .OrderByDescending(c => c.WithdrawnAt).FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Claim>> GetSubmittedClaimsAsync(Guid studentId, CancellationToken cancellationToken) =>
+        await _db.Claims.AsNoTracking().Include(c => c.Institution).Include(c => c.Offer).Include(c => c.Term).Include(c => c.Deliveries)
+            .Where(c => c.StudentId == studentId && ActiveStatuses.Contains(c.Status))
+            .OrderByDescending(c => c.SubmittedAt).AsSplitQuery().ToListAsync(cancellationToken);
+
     public Task<Claim?> GetSubmittedClaimAsync(Guid studentId, CancellationToken cancellationToken) =>
         _db.Claims.AsNoTracking().Include(c => c.Institution).Include(c => c.Offer).Include(c => c.Deliveries)
             .Where(c => c.StudentId == studentId && ActiveStatuses.Contains(c.Status))
@@ -243,6 +248,9 @@ public sealed class RecordsRepository : IRecordsRepository
 
     public Task<string?> GetReminderDaysAsync(CancellationToken cancellationToken) =>
         _db.ProgramSettings.AsNoTracking().OrderBy(s => s.CreatedAt).Select(s => (string?)s.ReminderDaysBeforeDeadline).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<ProgramSetting> GetProgramSettingsAsync(CancellationToken cancellationToken) =>
+        await _db.ProgramSettings.AsNoTracking().OrderBy(s => s.CreatedAt).FirstOrDefaultAsync(cancellationToken) ?? new ProgramSetting();
 
     // ---------- activity ----------
 

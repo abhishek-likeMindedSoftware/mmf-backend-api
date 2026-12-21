@@ -6,7 +6,8 @@ namespace MyMassFuture.Shared.DTOs.Reference;
 /// <summary>The settings a Program Administrator changes: the body of <see cref="UpdateSettingsRequest"/>.</summary>
 public class ProgramSettingsValues
 {
-    public int MaxActiveClaims { get; set; }
+    /// <summary>Claims a student can hold at once: 1 ("Only one"), 2 to <see cref="ProgramSettingLimits.MaxActiveClaimsMax"/> (a custom number), or null ("Many", no limit).</summary>
+    public int? MaxActiveClaims { get; set; }
 
     public bool AllowChangeSelection { get; set; }
 
@@ -69,11 +70,11 @@ public sealed class UpdateSettingsRequest
 public static class ProgramSettingLimits
 {
     /// <summary>
-    /// One active claim per student: the database enforces it as well (the filtered unique index UX_Claims_Student_Active),
-    /// so a higher value needs that index changed first (02-data-model.md, Claim).
+    /// The claims a student can hold at once when a number is set (null means no limit). The database keeps one claim in progress
+    /// per student and one open claim per college (02-data-model.md, Claim); the count itself is checked by the claim service.
     /// </summary>
     public const int MaxActiveClaimsMin = 1;
-    public const int MaxActiveClaimsMax = 1;
+    public const int MaxActiveClaimsMax = 10;
 
     public const int ReminderDayMax = 365;
     public const int ReminderDaysMaxCount = 8;

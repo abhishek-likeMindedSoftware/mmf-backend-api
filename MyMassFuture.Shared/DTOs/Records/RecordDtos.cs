@@ -22,11 +22,18 @@ public sealed record TaskDto(
 
 public sealed record ClaimEventDto(Guid Id, ClaimEventType EventType, string Summary, ActorType ActorType, DateTime OccurredAt);
 
+/// <param name="ActiveClaims">Every claim the student holds (Submitted, Delivered or Acknowledged), oldest first.</param>
+/// <param name="MaxActiveClaims">Program Settings "Active claims per student": 1, a custom number, or null for no limit.</param>
+/// <param name="CanClaimMore">
+/// The student holds at least one claim, has none in progress, is under the limit, and has an available offer at another college,
+/// while the claim window is open: the portal offers "Claim another spot".
+/// </param>
 public sealed record HomeDto(
     string DisplayName, TermDto Term, int DaysLeft, int OfferCount, int CollegeCount, LowestNetCostDto? LowestNetCost,
     NextStep NextStep, ClaimSummaryDto? Claim, TrackerDto? Tracker, IReadOnlyList<TaskDto> Tasks,
     IReadOnlyList<ClaimEventDto> RecentActivity, bool ShowOnboardingReminder,
-    bool ClaimWindowOpen = true, bool CanClaimAgain = true);
+    bool ClaimWindowOpen = true, bool CanClaimAgain = true,
+    IReadOnlyList<ClaimSummaryDto>? ActiveClaims = null, int? MaxActiveClaims = 1, bool CanClaimMore = false);
 
 public sealed record WelcomeDto(ContentBlockDto Intro, int OfferCount, int CollegeCount, int DaysLeft);
 
@@ -39,11 +46,21 @@ public sealed record LookupsDto(
     IReadOnlyList<LookupItemDto> Languages, IReadOnlyList<LookupItemDto> Relationships, IReadOnlyList<LookupItemDto> WithdrawReasons,
     IReadOnlyList<LookupItemDto> CorrectionReasons);
 
-/// <summary>The activity list: a page of events plus the tracker of the claim that is under way, when there is one.</summary>
+/// <summary>
+/// The activity list: a page of events, the tracker of the newest submitted claim, and every submitted claim with its tracker and
+/// what the student can do with it (more than one only when Program Settings allows it).
+/// </summary>
 public sealed class ActivityDto : Paged<ClaimEventDto>
 {
     public TrackerDto? Tracker { get; init; }
+
+    /// <summary>Every claim the student holds (Submitted, Delivered or Acknowledged), newest first.</summary>
+    public IReadOnlyList<ActivityClaimDto> Claims { get; init; } = [];
 }
+
+/// <summary>One claim the student holds, on Activity: its tracker and the withdraw and change actions open to it right now.</summary>
+public sealed record ActivityClaimDto(
+    string ClaimNumber, ClaimStatus Status, string InstitutionShortName, string OfferSlug, TrackerDto Tracker, ClaimChangeOptionsDto? ChangeOptions);
 
 // ---------- profile and preferences ----------
 

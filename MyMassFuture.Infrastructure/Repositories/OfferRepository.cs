@@ -45,9 +45,17 @@ public sealed class OfferRepository : IOfferRepository
 
     public void AddAction(OfferStudentAction action) => _db.OfferStudentActions.Add(action);
 
-    public Task<Claim?> GetActiveClaimAsync(Guid studentId, CancellationToken cancellationToken) =>
-        _db.Claims.AsNoTracking().Include(c => c.Institution)
-            .FirstOrDefaultAsync(c => c.StudentId == studentId && ActiveStatuses.Contains(c.Status), cancellationToken);
+    public async Task<IReadOnlyList<Claim>> GetActiveClaimsAsync(Guid studentId, CancellationToken cancellationToken) =>
+        await _db.Claims.AsNoTracking().Include(c => c.Institution)
+            .Where(c => c.StudentId == studentId && ActiveStatuses.Contains(c.Status))
+            .OrderBy(c => c.SubmittedAt).ToListAsync(cancellationToken);
+
+    public async Task<int?> GetMaxActiveClaimsAsync(CancellationToken cancellationToken)
+    {
+        // A list, not FirstOrDefault: a saved null ("Many") must not read as "no settings row".
+        var saved = await _db.ProgramSettings.AsNoTracking().OrderBy(s => s.CreatedAt).Select(s => s.MaxActiveClaims).Take(1).ToListAsync(cancellationToken);
+        return saved.Count > 0 ? saved[0] : new ProgramSetting().MaxActiveClaims;
+    }
 
     public async Task<(bool AllowClaimAfterWithdrawal, bool HasOpenClaim, bool HasWithdrawnClaim)> GetClaimAgainFactsAsync(
         Guid studentId, Guid termId, CancellationToken cancellationToken)

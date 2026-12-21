@@ -747,6 +747,94 @@ public sealed class ClaimServiceTests : IDisposable
         (await _host.Query(db => db.ClaimEvents.CountAsync(e => e.StudentId == maya && e.EventType == ClaimEventType.SelectionChanged))).Should().Be(1);
     }
 
+    // ---------- Program Settings "Active claims per student": Only one (1), a custom number, or Many (null) ----------
+
+    private static readonly ClaimStatus[] HeldStatuses = [ClaimStatus.Submitted, ClaimStatus.Delivered, ClaimStatus.Acknowledged];
+
+    private Task SetClaimLimitAsync(int? limit) =>
+        _host.Query(async db =>
+        {
+            (await db.ProgramSettings.SingleAsync()).MaxActiveClaims = limit;
+            return await db.SaveChangesAsync();
+        });
+
+    private Task<int> HeldClaimsAsync(Guid studentId) =>
+        _host.Query(db => db.Claims.CountAsync(c => c.StudentId == studentId && HeldStatuses.Contains(c.Status)));
+
+    [Fact]
+    public async Task With_a_custom_limit_a_student_holds_up_to_that_many_claims_and_no_more()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        await SetClaimLimitAsync(2);
+
+        await SubmittedClaimAsync(maya, slugs[0]);
+        await SubmittedClaimAsync(maya, slugs[1]);
+
+        (await HeldClaimsAsync(maya)).Should().Be(2);
+        var third = await As(maya, s => s.StartAsync(new StartClaimRequest(slugs[2]), default));
+        third.ErrorCode.Should().Be("CLAIM_ACTIVE_EXISTS");
+        third.Message.Should().Contain("2 claimed spots");
+    }
+
+    [Fact]
+    public async Task With_no_limit_a_student_can_claim_more_colleges_but_never_the_same_college_twice()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        await SetClaimLimitAsync(null);
+
+        foreach (var slug in slugs.Take(3)) await SubmittedClaimAsync(maya, slug);
+
+        (await HeldClaimsAsync(maya)).Should().Be(3);
+        (await As(maya, s => s.StartAsync(new StartClaimRequest(slugs[0]), default))).ErrorCode.Should().Be("CLAIM_ACTIVE_EXISTS");
+    }
+
+    [Fact]
+    public async Task With_more_than_one_claim_allowed_there_is_still_one_claim_in_progress_and_a_change_never_lands_on_a_held_college()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        await SetClaimLimitAsync(3);
+        var held = await SubmittedClaimAsync(maya, slugs[0]);
+        var draft = await StartAsync(maya, slugs[1]);
+
+        // A second draft needs the first one discarded, and a change would start a second draft, so it waits too.
+        (await As(maya, s => s.StartAsync(new StartClaimRequest(slugs[2]), default))).ErrorCode.Should().Be(ErrorCodes.ClaimDraftExists);
+        (await As(maya, s => s.ChangeSelectionAsync(held.ClaimNumber, new ChangeSelectionRequest("BETTER_FIT", slugs[2]), default)))
+            .ErrorCode.Should().Be(ErrorCodes.ClaimDraftExists);
+        (await _host.Query(db => db.Claims.Where(c => c.ClaimNumber == held.ClaimNumber).Select(c => c.Status).SingleAsync())).Should().BeOneOf(HeldStatuses);
+
+        // Once the second college is claimed too, the first cannot be changed over to it.
+        await CompleteAllStepsAsync(maya, draft, await LegalNameAsync(maya));
+        (await As(maya, s => s.SubmitAsync(draft.ClaimNumber, default))).Success.Should().BeTrue();
+        (await As(maya, s => s.ChangeSelectionAsync(held.ClaimNumber, new ChangeSelectionRequest("BETTER_FIT", slugs[1]), default)))
+            .ErrorCode.Should().Be("OFFER_NOT_CLAIMABLE");
+        (await HeldClaimsAsync(maya)).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Lowering_the_limit_keeps_the_claims_a_student_holds_and_blocks_new_ones()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya");
+        var slugs = await OfferSlugsAsync(maya);
+        await SetClaimLimitAsync(null);
+        await SubmittedClaimAsync(maya, slugs[0]);
+        var draft = await StartAsync(maya, slugs[1]);
+        await CompleteAllStepsAsync(maya, draft, await LegalNameAsync(maya));
+
+        await SetClaimLimitAsync(1);
+
+        var submit = await As(maya, s => s.SubmitAsync(draft.ClaimNumber, default));
+        submit.ErrorCode.Should().Be("CLAIM_ACTIVE_EXISTS");
+        ((IReadOnlyList<ClaimBlockerDto>)submit.ErrorData!).Select(b => b.Code).Should().Equal("CLAIM_ACTIVE_EXISTS");
+        (await HeldClaimsAsync(maya)).Should().Be(1);
+    }
+
     // ---------- the console Claims pages: DHE sees all, a college sees its own (E19 delivery is deferred) ----------
 
     private async Task<T> Console<T>(FakeCurrentUser user, Func<IConsoleClaimService, Task<T>> act, DateTime? now = null)

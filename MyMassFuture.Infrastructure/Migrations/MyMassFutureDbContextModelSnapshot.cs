@@ -728,12 +728,17 @@ namespace MyMassFuture.Infrastructure.Migrations
 
                     b.HasIndex("StudentId")
                         .IsUnique()
-                        .HasDatabaseName("UX_Claims_Student_Active")
-                        .HasFilter("([Status] IN ('Draft', 'Submitted', 'Delivered', 'Acknowledged')) AND [IsDeleted] = 0");
+                        .HasDatabaseName("UX_Claims_Student_Draft")
+                        .HasFilter("([Status] = 'Draft') AND [IsDeleted] = 0");
 
                     b.HasIndex("TermId");
 
                     b.HasIndex("InstitutionId", "Status");
+
+                    b.HasIndex("StudentId", "InstitutionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Claims_Student_Institution_Open")
+                        .HasFilter("([Status] IN ('Draft', 'Submitted', 'Delivered', 'Acknowledged')) AND [IsDeleted] = 0");
 
                     b.ToTable("Claims");
                 });
@@ -4217,7 +4222,7 @@ namespace MyMassFuture.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
-                    b.Property<int>("MaxActiveClaims")
+                    b.Property<int?>("MaxActiveClaims")
                         .HasColumnType("int");
 
                     b.Property<string>("ReminderDaysBeforeDeadline")

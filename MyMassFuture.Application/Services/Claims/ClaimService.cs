@@ -95,9 +95,8 @@ public sealed partial class ClaimService : IClaimService
         var offer = await _claims.FindOfferAsync(studentId, request.OfferSlug ?? string.Empty, cancellationToken);
         if (offer is null) return ServiceResult<ClaimDto>.NotFound("We could not find that offer.", ErrorCodes.OfferNotFound);
 
-        var existing = await _claims.GetCurrentAsync(studentId, cancellationToken);
-        var draft = existing?.Status == ClaimStatus.Draft ? existing : null;
-        var active = existing is not null && draft is null ? existing : null;
+        // One claim in progress at a time, whatever the claim limit: a draft for another college is discarded only when the student says so.
+        var draft = await _claims.GetDraftAsync(studentId, cancellationToken);
         if (draft?.OfferId == offer.Id) return ServiceResult<ClaimDto>.Ok(await ToDtoAsync(draft, studentId, cancellationToken));
         if (draft is not null && !request.DiscardDraft)
         {
@@ -106,11 +105,13 @@ public sealed partial class ClaimService : IClaimService
         }
 
         var settings = await _claims.GetSettingsAsync(cancellationToken);
+        var active = await _claims.GetActiveClaimsAsync(studentId, cancellationToken);
+        var hasOpenClaim = draft is not null || active.Count > 0;
         // The withdrawn-claim lookup only runs when the setting can block.
-        var withdrew = !settings.AllowClaimAfterWithdrawal && existing is null
+        var withdrew = !settings.AllowClaimAfterWithdrawal && !hasOpenClaim
             && await _claims.HasWithdrawnClaimAsync(studentId, offer.TermId, cancellationToken);
-        var claimAgainBlocked = ClaimRules.ClaimAgainBlocked(settings.AllowClaimAfterWithdrawal, existing is not null, withdrew);
-        var can = ClaimRules.Claimability(offer, offer.Term, active, _clock.UtcNow, claimAgainBlocked);
+        var claimAgainBlocked = ClaimRules.ClaimAgainBlocked(settings.AllowClaimAfterWithdrawal, hasOpenClaim, withdrew);
+        var can = ClaimRules.Claimability(offer, offer.Term, active, settings.MaxActiveClaims, _clock.UtcNow, claimAgainBlocked);
         if (!can.CanClaim)
         {
             var code = can.ReasonCode is null or ClaimRules.OfferAdditionalStep ? ErrorCodes.OfferNotClaimable : can.ReasonCode;
@@ -346,9 +347,17 @@ public sealed partial class ClaimService : IClaimService
         var blockers = new List<ClaimBlockerDto>();
         if (!ClaimRules.WindowOpen(claim.Term, _clock.UtcNow)) blockers.Add(new(ClaimRules.ClaimWindowClosed, "The claim window is closed."));
         if (claim.Offer.Status is not (OfferStatus.Available or OfferStatus.Claimed)) blockers.Add(new(OfferUnavailable, "This offer changed and can no longer be claimed."));
-        if (await _claims.GetOtherActiveClaimAsync(claim.StudentId, claim.Id, cancellationToken) is not null)
+        // The claim limit from Program Settings, and one open claim per college. A draft never counts: only submitted claims do.
+        var others = (await _claims.GetActiveClaimsAsync(claim.StudentId, cancellationToken)).Where(c => c.Id != claim.Id).ToList();
+        if (others.Any(c => c.InstitutionId == claim.InstitutionId))
         {
-            blockers.Add(new(ClaimRules.ClaimActiveExists, "You already have a claimed spot. Change your selection from Activity first."));
+            blockers.Add(new(ClaimRules.ClaimActiveExists, $"You already claimed your spot at {claim.Institution.ShortName}."));
+        }
+        else if (ClaimRules.LimitReached(others.Count, ctx.Settings.MaxActiveClaims))
+        {
+            blockers.Add(new(ClaimRules.ClaimActiveExists, others.Count == 1
+                ? "You already have a claimed spot. Change your selection from Activity first."
+                : $"You already hold {others.Count} claimed spots, the most allowed. Change your selection or withdraw a claim from Activity first."));
         }
 
         if (Steps(claim, ctx).Any(s => !s.Valid)) blockers.Add(new(StepIncomplete, "Finish every step before you submit."));
@@ -425,20 +434,8 @@ public sealed partial class ClaimService : IClaimService
             ChangeOptions(claim, ctx.Settings));
     }
 
-    /// <summary>
-    /// What the student can do with a submitted claim right now, so the portal shows only the actions that will work (the withdraw
-    /// and change calls check the same rules again). Null for a draft or a withdrawn claim.
-    /// </summary>
-    private ClaimChangeOptionsDto? ChangeOptions(Claim claim, ProgramSetting settings)
-    {
-        if (!ClaimTracker.IsActive(claim)) return null;
-        var deadline = ClaimWithdrawal.DeadlineOf(claim.Term);
-        var open = _clock.UtcNow <= deadline;
-        var canWithdraw = open && settings.AllowWithdrawal;
-        var canChange = open && settings.AllowChangeSelection;
-        var reason = !open ? ErrorCodes.ClaimChangeDeadlinePassed : canWithdraw || canChange ? null : ErrorCodes.ClaimChangeNotAllowed;
-        return new ClaimChangeOptionsDto(canWithdraw, canChange, settings.AllowClaimAfterWithdrawal, deadline, reason);
-    }
+    /// <summary>What the student can do with a submitted claim right now (<see cref="ClaimWithdrawal.Options"/>).</summary>
+    private ClaimChangeOptionsDto? ChangeOptions(Claim claim, ProgramSetting settings) => ClaimWithdrawal.Options(claim, settings, _clock.UtcNow);
 
     private static ClaimGuardianConsentDto GuardianStatus(Claim claim, ClaimContext ctx)
     {

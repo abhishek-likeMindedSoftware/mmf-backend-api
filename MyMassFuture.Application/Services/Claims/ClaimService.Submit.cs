@@ -150,11 +150,20 @@ public sealed partial class ClaimService
         if (target is null) return ServiceResult<ClaimDto>.NotFound("We could not find that offer.", ErrorCodes.OfferNotFound);
         var now = _clock.UtcNow;
 
-        // The new college must be claimable once this claim is gone, so it is judged as if the student had no active claim.
-        var can = ClaimRules.Claimability(target, target.Term, null, now);
+        // The new college must be claimable once this claim is gone: it is judged against the student's other claims only, with no
+        // limit, because a change swaps one claim for another and never adds one.
+        var others = (await _claims.GetActiveClaimsAsync(studentId, cancellationToken)).Where(c => c.Id != claim.Id).ToList();
+        var can = ClaimRules.Claimability(target, target.Term, others, maxActiveClaims: null, now);
         if (target.Id == claim.OfferId || target.OfferType != OfferType.DirectAdmission || !can.CanClaim)
         {
             return ServiceResult<ClaimDto>.Invalid(ErrorCodes.OfferNotClaimable, can.ReasonText ?? "You cannot claim that offer.");
+        }
+
+        // The change starts a draft at the new college, and a student has one claim in progress at a time.
+        if (await _claims.GetDraftAsync(studentId, cancellationToken) is { } draft)
+        {
+            return ServiceResult<ClaimDto>.Conflict(
+                ErrorCodes.ClaimDraftExists, $"You have a claim in progress for {draft.Institution.ShortName}. Finish or discard it before you change your selection.");
         }
 
         var student = await _claims.FindStudentAsync(studentId, cancellationToken);
@@ -165,7 +174,7 @@ public sealed partial class ClaimService
         Delivery? queued = null;
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            // The withdrawn claim leaves the "one open claim" rule before the new draft is added.
+            // The withdrawn claim leaves the "one open claim per college" index before the new draft is added.
             Withdraw(claim, request.ReasonCode.Trim(), changing: true, now);
             queued = await _deliveries.QueueAsync(claim, DeliveryAction.Withdraw, ct);
             await _unitOfWork.SaveChangesAsync(ct);

@@ -29,7 +29,15 @@ public sealed class ClaimRepository : IClaimRepository
 
     public Task<Claim?> GetCurrentAsync(Guid studentId, CancellationToken cancellationToken) =>
         Loaded().Where(c => c.StudentId == studentId && OpenStatuses.Contains(c.Status))
-            .OrderByDescending(c => c.LastSavedAt).FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(c => c.Status == ClaimStatus.Draft).ThenByDescending(c => c.LastSavedAt).FirstOrDefaultAsync(cancellationToken);
+
+    public Task<Claim?> GetDraftAsync(Guid studentId, CancellationToken cancellationToken) =>
+        Loaded().FirstOrDefaultAsync(c => c.StudentId == studentId && c.Status == ClaimStatus.Draft, cancellationToken);
+
+    public async Task<IReadOnlyList<Claim>> GetActiveClaimsAsync(Guid studentId, CancellationToken cancellationToken) =>
+        await _db.Claims.AsNoTracking().Include(c => c.Institution)
+            .Where(c => c.StudentId == studentId && ActiveStatuses.Contains(c.Status))
+            .OrderBy(c => c.SubmittedAt).ToListAsync(cancellationToken);
 
     public Task<Claim?> FindSubmittedAsync(Guid studentId, CancellationToken cancellationToken) =>
         _db.Claims.AsNoTracking()
@@ -53,10 +61,6 @@ public sealed class ClaimRepository : IClaimRepository
             .Where(o => o.StudentId == studentId && o.Institution.Slug == institutionSlug && o.Status != OfferStatus.Superseded && o.Status != OfferStatus.Withdrawn)
             .OrderByDescending(o => o.IssuedAt)
             .FirstOrDefaultAsync(cancellationToken);
-
-    public Task<Claim?> GetOtherActiveClaimAsync(Guid studentId, Guid exceptClaimId, CancellationToken cancellationToken) =>
-        _db.Claims.AsNoTracking().Include(c => c.Institution)
-            .FirstOrDefaultAsync(c => c.StudentId == studentId && c.Id != exceptClaimId && ActiveStatuses.Contains(c.Status), cancellationToken);
 
     public Task<Student?> FindStudentAsync(Guid studentId, CancellationToken cancellationToken) =>
         _db.Students.FirstOrDefaultAsync(s => s.Id == studentId, cancellationToken);

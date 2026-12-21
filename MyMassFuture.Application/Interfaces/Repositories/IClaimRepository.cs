@@ -8,8 +8,17 @@ public interface IClaimRepository
 {
     Task<Term?> GetCurrentTermAsync(CancellationToken cancellationToken);
 
-    /// <summary>The student's Draft or active claim (newest first), tracked, with college, offer, program, term and what they accepted.</summary>
+    /// <summary>
+    /// The student's claim in progress (Draft) when there is one, otherwise their newest active claim; tracked, with college, offer,
+    /// program, term and what they accepted.
+    /// </summary>
     Task<Claim?> GetCurrentAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The student's claim in progress (Draft), tracked and loaded like <see cref="GetCurrentAsync"/>; null when none. There is at most one.</summary>
+    Task<Claim?> GetDraftAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>The student's Submitted, Delivered and Acknowledged claims, read-only, with their colleges, oldest first.</summary>
+    Task<IReadOnlyList<Claim>> GetActiveClaimsAsync(Guid studentId, CancellationToken cancellationToken);
 
     /// <summary>The student's submitted claim (Submitted, Delivered or Acknowledged; newest first), read-only, with college, program and term; null when none.</summary>
     Task<Claim?> FindSubmittedAsync(Guid studentId, CancellationToken cancellationToken);
@@ -19,9 +28,6 @@ public interface IClaimRepository
 
     /// <summary>The student's offer at a college, tracked, with the college and its programs. Null if the student has none.</summary>
     Task<Offer?> FindOfferAsync(Guid studentId, string institutionSlug, CancellationToken cancellationToken);
-
-    /// <summary>The student's Submitted, Delivered or Acknowledged claim other than <paramref name="exceptClaimId"/>, if any.</summary>
-    Task<Claim?> GetOtherActiveClaimAsync(Guid studentId, Guid exceptClaimId, CancellationToken cancellationToken);
 
     /// <summary>Tracked, so step 4 can update the profile.</summary>
     Task<Student?> FindStudentAsync(Guid studentId, CancellationToken cancellationToken);

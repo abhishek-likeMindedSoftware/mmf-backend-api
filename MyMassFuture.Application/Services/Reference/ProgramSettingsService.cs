@@ -222,7 +222,12 @@ public sealed partial class ProgramSettingsService : IProgramSettingsService
             }
         }
 
-        CheckRange(nameof(ProgramSetting.MaxActiveClaims), values.MaxActiveClaims, ProgramSettingLimits.MaxActiveClaimsMin, ProgramSettingLimits.MaxActiveClaimsMax, "claim");
+        // Null is "Many" (no limit); a number is "Only one" (1) or a custom limit.
+        if (values.MaxActiveClaims is { } maxActiveClaims)
+        {
+            CheckRange(nameof(ProgramSetting.MaxActiveClaims), maxActiveClaims, ProgramSettingLimits.MaxActiveClaimsMin, ProgramSettingLimits.MaxActiveClaimsMax, "claims");
+        }
+
         CheckRange(nameof(ProgramSetting.FindRecordMaxAttempts), values.FindRecordMaxAttempts, ProgramSettingLimits.FindRecordMaxAttemptsMin, ProgramSettingLimits.FindRecordMaxAttemptsMax, "searches");
         CheckRange(nameof(ProgramSetting.IdentityQuestionsPerSet), values.IdentityQuestionsPerSet, ProgramSettingLimits.IdentityQuestionsPerSetMin, ProgramSettingLimits.IdentityQuestionsPerSetMax, "questions");
         CheckRange(nameof(ProgramSetting.IdentityMaxFailedSets), values.IdentityMaxFailedSets, ProgramSettingLimits.IdentityMaxFailedSetsMin, ProgramSettingLimits.IdentityMaxFailedSetsMax, "sets");

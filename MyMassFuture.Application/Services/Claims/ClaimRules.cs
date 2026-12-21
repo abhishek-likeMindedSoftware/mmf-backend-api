@@ -26,14 +26,29 @@ internal static class ClaimRules
         !allowClaimAfterWithdrawal && !hasOpenClaim && hasWithdrawnClaim;
 
     /// <summary>
-    /// First match wins. <paramref name="activeClaim"/> is the student's Submitted, Delivered or Acknowledged claim (with its college
-    /// loaded); <paramref name="claimAgainBlocked"/> comes from <see cref="ClaimAgainBlocked"/>.
+    /// Program Settings "Active claims per student": true when the student holds as many claims as allowed. A null limit is
+    /// "Many", which is never reached.
     /// </summary>
-    public static ClaimabilityDto Claimability(Offer offer, Term term, Claim? activeClaim, DateTime nowUtc, bool claimAgainBlocked = false)
+    public static bool LimitReached(int activeCount, int? maxActiveClaims) => maxActiveClaims is { } max && activeCount >= max;
+
+    /// <summary>Why a student at the limit cannot claim another spot. Needs each claim's college loaded.</summary>
+    public static string LimitText(IReadOnlyCollection<Claim> activeClaims) => activeClaims.Count == 1
+        ? $"You already have a claim at {activeClaims.First().Institution.ShortName}. Change your selection from Activity to claim a spot here."
+        : $"You already hold {activeClaims.Count} claimed spots, the most allowed. Change your selection or withdraw a claim from Activity to claim a spot here.";
+
+    /// <summary>
+    /// First match wins. <paramref name="activeClaims"/> are the student's Submitted, Delivered and Acknowledged claims (with their
+    /// colleges loaded); <paramref name="maxActiveClaims"/> is the Program Settings limit (null is no limit);
+    /// <paramref name="claimAgainBlocked"/> comes from <see cref="ClaimAgainBlocked"/>.
+    /// </summary>
+    public static ClaimabilityDto Claimability(
+        Offer offer, Term term, IReadOnlyCollection<Claim> activeClaims, int? maxActiveClaims, DateTime nowUtc, bool claimAgainBlocked = false)
     {
-        if (activeClaim is not null && activeClaim.OfferId == offer.Id)
+        // One open claim per college, whatever the limit: the offer itself, or an earlier offer from the same college.
+        var here = activeClaims.FirstOrDefault(c => c.OfferId == offer.Id || c.InstitutionId == offer.InstitutionId);
+        if (here is not null)
         {
-            return new ClaimabilityDto(false, ClaimActiveExists, $"You claimed your spot here ({activeClaim.ClaimNumber}).");
+            return new ClaimabilityDto(false, ClaimActiveExists, $"You claimed your spot here ({here.ClaimNumber}).");
         }
 
         if (offer.Status == OfferStatus.Expired) return new ClaimabilityDto(false, OfferNotAvailable, "This offer expired when the claim window closed.");
@@ -44,9 +59,9 @@ internal static class ClaimRules
         }
 
         if (!WindowOpen(term, nowUtc)) return new ClaimabilityDto(false, ClaimWindowClosed, "The claim window is closed.");
-        if (activeClaim is not null)
+        if (LimitReached(activeClaims.Count, maxActiveClaims))
         {
-            return new ClaimabilityDto(false, ClaimActiveExists, $"You already have a claim at {activeClaim.Institution.ShortName}. Change your selection from Activity to claim a spot here.");
+            return new ClaimabilityDto(false, ClaimActiveExists, LimitText(activeClaims));
         }
 
         if (claimAgainBlocked) return new ClaimabilityDto(false, ClaimAfterWithdrawal, ClaimAfterWithdrawalText);

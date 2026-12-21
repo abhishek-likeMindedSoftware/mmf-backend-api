@@ -23,8 +23,8 @@ public sealed class StudentRepository : IStudentRepository
 
     public IQueryable<StudentGridSource> GridRows()
     {
-        // Scalar subqueries (not APPLY), so SQLite translates them too. The claim subqueries name the active statuses (not "<> Withdrawn") so SQL Server can use the filtered
-        // index UX_Claims_Student_Active; there is at most one such claim per student.
+        // Scalar subqueries (not APPLY), so SQLite translates them too. The claim subqueries name the open statuses (not "<> Withdrawn") so SQL Server can use the filtered
+        // index UX_Claims_Student_Institution_Open. A student can hold more than one claim when Program Settings allows it: the grid shows the newest.
         var activity = _db.Students.AsNoTracking().Select(s => new
         {
             Student = s,

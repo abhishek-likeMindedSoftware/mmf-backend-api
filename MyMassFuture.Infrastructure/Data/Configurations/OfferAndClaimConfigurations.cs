@@ -88,10 +88,14 @@ internal sealed class ClaimConfiguration : IEntityTypeConfiguration<Claim>
 
         builder.HasIndex(e => e.ClaimNumber).IsUnique();
 
-        // One active claim per student (MaxActiveClaims = 1; the service checks the setting as well).
+        // How many claims a student holds is Program Settings "Active claims per student", checked by the claim service. The
+        // database keeps what is true whatever that limit: one claim in progress per student, and one open claim per college.
         builder.HasIndex(e => e.StudentId).IsUnique()
+            .HasFilter($"[Status] = {Sql(ClaimStatus.Draft)}")
+            .HasDatabaseName("UX_Claims_Student_Draft");
+        builder.HasIndex(e => new { e.StudentId, e.InstitutionId }).IsUnique()
             .HasFilter($"[Status] IN ({Sql(ClaimStatus.Draft)}, {Sql(ClaimStatus.Submitted)}, {Sql(ClaimStatus.Delivered)}, {Sql(ClaimStatus.Acknowledged)})")
-            .HasDatabaseName("UX_Claims_Student_Active");
+            .HasDatabaseName("UX_Claims_Student_Institution_Open");
 
         // Institution users list their college's claims by status.
         builder.HasIndex(e => new { e.InstitutionId, e.Status });

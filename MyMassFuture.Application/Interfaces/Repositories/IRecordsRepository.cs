@@ -21,8 +21,14 @@ public interface IRecordsRepository
     /// <summary>The last claim the student withdrew, or null.</summary>
     Task<Claim?> GetLastWithdrawnClaimAsync(Guid studentId, CancellationToken cancellationToken);
 
-    /// <summary>The claim that was submitted and not withdrawn (Submitted, Delivered or Acknowledged), or null.</summary>
+    /// <summary>The newest claim that was submitted and not withdrawn (Submitted, Delivered or Acknowledged), or null.</summary>
     Task<Claim?> GetSubmittedClaimAsync(Guid studentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Every claim that was submitted and not withdrawn, newest first, with college, offer, term and deliveries. More than one only
+    /// when Program Settings lets a student hold more than one claim.
+    /// </summary>
+    Task<IReadOnlyList<Claim>> GetSubmittedClaimsAsync(Guid studentId, CancellationToken cancellationToken);
 
     // ---------- tasks ----------
 
@@ -111,6 +117,9 @@ public interface IRecordsRepository
 
     /// <summary>The reminder days from Program Settings, as the comma-separated list saved there (<c>30,14,3,0</c>); empty before the first save.</summary>
     Task<string?> GetReminderDaysAsync(CancellationToken cancellationToken);
+
+    /// <summary>The Program Settings row, read-only; the defaults before the first save.</summary>
+    Task<ProgramSetting> GetProgramSettingsAsync(CancellationToken cancellationToken);
 
     // ---------- activity ----------
 

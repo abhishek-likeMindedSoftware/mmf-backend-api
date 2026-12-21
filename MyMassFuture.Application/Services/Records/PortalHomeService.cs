@@ -62,8 +62,12 @@ public sealed class PortalHomeService : IPortalHomeService
         var tasks = (await _records.GetTasksAsync(studentId, cancellationToken)).Where(t => t.Status != StudentTaskStatus.Done);
         var (events, _) = await _records.GetEventsAsync(studentId, null, 1, RecentActivity, cancellationToken);
         var preference = student.Preference;
+        var settings = await _claims.GetSettingsAsync(cancellationToken);
         // Only a student who withdrew and has nothing in progress can be stopped from claiming again (Program Settings).
-        var canClaimAgain = withdrawn is null || (await _claims.GetSettingsAsync(cancellationToken)).AllowClaimAfterWithdrawal;
+        var canClaimAgain = withdrawn is null || settings.AllowClaimAfterWithdrawal;
+        var windowOpen = ClaimRules.WindowOpen(term, _clock.UtcNow);
+        IReadOnlyList<Claim> active = current is null ? [] : await _claims.GetActiveClaimsAsync(studentId, cancellationToken);
+        var canClaimMore = CanClaimMore(current, active, offers, settings.MaxActiveClaims, windowOpen);
 
         return ServiceResult<HomeDto>.Ok(new HomeDto(
             student.PreferredName ?? student.FirstName, OfferService.ToDto(term), DaysLeft(term), offers.Count, offers.Select(o => o.InstitutionId).Distinct().Count(),
@@ -72,7 +76,7 @@ public sealed class PortalHomeService : IPortalHomeService
             TaskService.Sort(tasks).Take(HomeTasks).Select(t => TaskService.ToDto(t, _clock.EasternToday)).ToList(),
             events.Select(RecordMapper.Event).ToList(),
             preference is { OnboardingSkippedAt: not null, OnboardingCompletedAt: null },
-            ClaimRules.WindowOpen(term, _clock.UtcNow), canClaimAgain));
+            windowOpen, canClaimAgain, active.Select(Summary).ToList(), settings.MaxActiveClaims, canClaimMore));
     }
 
     public async Task<ServiceResult<NavCountsDto>> NavCountsAsync(CancellationToken cancellationToken)
@@ -155,6 +159,17 @@ public sealed class PortalHomeService : IPortalHomeService
 
         return withdrawn is not null ? (NextStep.Withdrawn, withdrawn) : (NextStep.ReviewOffers, null);
     }
+
+    /// <summary>
+    /// "Claim another spot": the student holds a claim, has none in progress, is under the Program Settings limit, and has an
+    /// available direct admission offer at a college they do not hold yet, while the window is open.
+    /// </summary>
+    private static bool CanClaimMore(Claim? current, IReadOnlyList<Claim> active, IReadOnlyList<Offer> offers, int? maxActiveClaims, bool windowOpen) =>
+        windowOpen
+        && active.Count > 0
+        && current?.Status != ClaimStatus.Draft
+        && !ClaimRules.LimitReached(active.Count, maxActiveClaims)
+        && offers.Any(o => o.OfferType == OfferType.DirectAdmission && o.Status == OfferStatus.Available && active.All(c => c.InstitutionId != o.InstitutionId));
 
     private static ClaimSummaryDto Summary(Claim c) =>
         new(c.ClaimNumber, c.Status, c.Institution.ShortName, c.Institution.Slug, c.CurrentStep, c.LastSavedAt, c.SubmittedAt);

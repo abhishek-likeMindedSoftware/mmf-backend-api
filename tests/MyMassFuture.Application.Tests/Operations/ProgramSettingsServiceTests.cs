@@ -97,7 +97,7 @@ public sealed class ProgramSettingsServiceTests : IDisposable
         var erin = await _host.ErinAsync();
         var values = (await Settings(erin, s => s.GetAsync(default))).Data!;
 
-        values.MaxActiveClaims = 2;
+        values.MaxActiveClaims = ProgramSettingLimits.MaxActiveClaimsMax + 1;
         values.FindRecordMaxAttempts = 0;
         values.IdentityQuestionsPerSet = 1;
         values.IdentityMaxFailedSets = 11;
@@ -133,6 +133,34 @@ public sealed class ProgramSettingsServiceTests : IDisposable
 
         // Nothing was saved.
         (await _host.Query(db => db.ProgramSettings.SingleAsync())).UpdatedAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Active_claims_per_student_saves_only_one_a_custom_number_or_many()
+    {
+        await _host.SeedAsync();
+        var erin = await _host.ErinAsync();
+
+        async Task<ServiceResult<ProgramSettingsDto>> SaveLimitAsync(int? limit)
+        {
+            var values = (await Settings(erin, s => s.GetAsync(default))).Data!;
+            values.MaxActiveClaims = limit;
+            return await Settings(erin, s => s.UpdateAsync(new UpdateSettingsRequest { Settings = values, Reason = Reason }, default));
+        }
+
+        // Many: no limit, saved as an empty value.
+        var many = await SaveLimitAsync(null);
+        many.Success.Should().BeTrue(many.Message);
+        many.Data!.MaxActiveClaims.Should().BeNull();
+        (await _host.Query(db => db.ProgramSettings.SingleAsync())).MaxActiveClaims.Should().BeNull();
+
+        // A custom number, then back to only one.
+        (await SaveLimitAsync(3)).Data!.MaxActiveClaims.Should().Be(3);
+        (await SaveLimitAsync(1)).Data!.MaxActiveClaims.Should().Be(1);
+
+        (await SaveLimitAsync(0)).Errors.Should().ContainKey("maxActiveClaims");
+        (await SaveLimitAsync(ProgramSettingLimits.MaxActiveClaimsMax + 1)).Errors.Should().ContainKey("maxActiveClaims");
+        (await _host.Query(db => db.ProgramSettings.SingleAsync())).MaxActiveClaims.Should().Be(1);
     }
 
     [Fact]

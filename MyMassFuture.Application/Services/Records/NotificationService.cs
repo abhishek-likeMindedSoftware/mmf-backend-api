@@ -151,11 +151,15 @@ public sealed class NotificationService : INotificationService
         };
 
         var (items, total) = await _records.GetEventsAsync(studentId, types, page, PageSize, cancellationToken);
-        var claim = await _records.GetSubmittedClaimAsync(studentId, cancellationToken);
+        var claims = await _records.GetSubmittedClaimsAsync(studentId, cancellationToken);
+        var settings = claims.Count == 0 ? null : await _records.GetProgramSettingsAsync(cancellationToken);
+        var now = _clock.UtcNow;
         return ServiceResult<ActivityDto>.Ok(new ActivityDto
         {
             Items = items.Select(RecordMapper.Event).ToList(), Page = page, PageSize = PageSize, TotalCount = total,
-            Tracker = claim is null ? null : ClaimTracker.For(claim),
+            Tracker = claims.Count == 0 ? null : ClaimTracker.For(claims[0]),
+            Claims = claims.Select(c => new ActivityClaimDto(
+                c.ClaimNumber, c.Status, c.Institution.ShortName, c.Institution.Slug, ClaimTracker.For(c)!, ClaimWithdrawal.Options(c, settings!, now))).ToList(),
         });
     }
 

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MyMassFuture.Application.Interfaces.Services;
+using MyMassFuture.Application.Services.Public;
 using MyMassFuture.Application.Services.Records;
 using MyMassFuture.Application.Services.WorkItems;
 using MyMassFuture.Application.Tests.Data;
@@ -73,7 +74,10 @@ public sealed class RecordServiceTests : IDisposable
             Notifications = new NotificationService(records, unit, user, clock);
             Profile = new ProfileService(records, new AccountRepository(context), new WorkItemFactory(new WorkItemRepository(context), clock), unit, user, clock);
             Form = new ProfileFormService(new ProfileRepository(context), new ReferenceRepository(context), records, unit, user, clock);
+            Home = new PortalHomeService(records, new ClaimRepository(context), Tasks, new PublicService(new PublicRepository(context)), unit, user, clock);
         }
+
+        public PortalHomeService Home { get; }
 
         public ProfileFormService Form { get; }
 
@@ -339,6 +343,58 @@ public sealed class RecordServiceTests : IDisposable
         all.Items.Should().Contain(e => e.EventType == ClaimEventType.ProfileUpdated);
         profile.Items.Should().OnlyContain(e => e.EventType == ClaimEventType.ProfileUpdated || e.EventType == ClaimEventType.DocumentUploaded);
         claims.Items.Should().NotContain(e => e.EventType == ClaimEventType.ProfileUpdated);
+    }
+
+    /// <summary>Gives the student submitted claims at their first <paramref name="count"/> direct admission colleges, under the claim limit given.</summary>
+    private Task HoldClaimsAsync(Guid studentId, int count, int? limit) =>
+        _host.Query(async db =>
+        {
+            (await db.ProgramSettings.SingleAsync()).MaxActiveClaims = limit;
+            var offers = await db.Offers
+                .Where(o => o.StudentId == studentId && o.Status == OfferStatus.Available && o.OfferType == OfferType.DirectAdmission)
+                .OrderBy(o => o.Institution.Slug).Take(count).ToListAsync();
+            for (var i = 0; i < offers.Count; i++)
+            {
+                db.Claims.Add(new Claim
+                {
+                    ClaimNumber = $"DA-2027-90000{i + 1}", StudentId = studentId, OfferId = offers[i].Id, InstitutionId = offers[i].InstitutionId,
+                    TermId = offers[i].TermId, Status = ClaimStatus.Submitted, CurrentStep = 6, LastSavedAt = Now, SubmittedAt = Now.AddMinutes(i),
+                });
+                offers[i].Status = OfferStatus.Claimed;
+            }
+
+            return await db.SaveChangesAsync();
+        });
+
+    [Fact]
+    public async Task Activity_lists_every_claim_the_student_holds_with_its_tracker_and_actions()
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya-fresh");
+        await HoldClaimsAsync(maya, 2, limit: null);
+
+        var activity = (await As(maya, r => r.Notifications.ActivityAsync(null, 1, default))).Data!;
+
+        activity.Claims.Select(c => c.ClaimNumber).Should().Equal("DA-2027-900002", "DA-2027-900001");
+        activity.Claims.Should().OnlyContain(c => c.Tracker.Steps.Count > 0 && c.ChangeOptions != null);
+        activity.Tracker.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(3, true)]
+    [InlineData(2, false)]
+    public async Task Home_offers_another_claim_only_under_the_limit(int? limit, bool canClaimMore)
+    {
+        await _host.SeedAsync();
+        var maya = await StudentAsync("maya-fresh");
+        await HoldClaimsAsync(maya, 2, limit);
+
+        var home = (await As(maya, r => r.Home.HomeAsync(default))).Data!;
+
+        home.ActiveClaims.Should().HaveCount(2);
+        home.MaxActiveClaims.Should().Be(limit);
+        home.CanClaimMore.Should().Be(canClaimMore);
     }
 
     // ---------- profile ----------

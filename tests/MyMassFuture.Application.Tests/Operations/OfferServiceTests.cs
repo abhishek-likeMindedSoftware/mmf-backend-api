@@ -131,6 +131,30 @@ public sealed class OfferServiceTests : IDisposable
         elsewhere.Claimability.ReasonText.Should().Contain("Change your selection");
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(null)]
+    public async Task Under_a_higher_claim_limit_another_college_stays_claimable_but_the_claimed_one_does_not(int? limit)
+    {
+        await _host.SeedAsync();
+        var maya = await MayaAsync();
+        var slugs = (await As(maya, s => s.ListAsync(new OfferListQuery(), default))).Data!.Items
+            .Where(i => i.OfferType == OfferType.DirectAdmission).Select(i => i.Slug).ToList();
+        await _host.Query(async db =>
+        {
+            (await db.ProgramSettings.SingleAsync()).MaxActiveClaims = limit;
+            return await db.SaveChangesAsync();
+        });
+        await AddActiveClaimAsync(maya, slugs[0]);
+
+        var here = await DetailAsync(maya, slugs[0]);
+        var elsewhere = await DetailAsync(maya, slugs[1]);
+
+        here.Claimability.ReasonCode.Should().Be("CLAIM_ACTIVE_EXISTS");
+        elsewhere.Claimability.CanClaim.Should().BeTrue();
+        elsewhere.Claimability.ReasonCode.Should().BeNull();
+    }
+
     [Fact]
     public async Task Plan_totals_follow_the_planner_formula_and_are_saved()
     {
